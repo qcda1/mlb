@@ -21,7 +21,7 @@ batteries ──RS485── mlb_collector.py ──┬── mlb.db ──► ml
   Active alarms are shown on every page. Light or dark mode follows the browser; every page prints on
   US Letter (or saves as PDF). JSON under `/api/` and CSV exports under `/export/`.
 
-The protocol knowledge comes from reverse engineering the vendor tool; the protocol module is
+The protocol knowledge comes from reverse engineering the vendor tool, the use of its debug files and Wireshark traces; the protocol module is
 [MapleLeafBeaver](https://github.com/qcda1/MapleLeafBeaver) (a copy is included here).
 
 ## Files
