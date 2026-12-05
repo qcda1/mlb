@@ -1,0 +1,19 @@
+# systemd unit for the MapleLeaf BMS collector on rasp02.
+# Adjust User, WorkingDirectory (the folder holding BD.db) and the paths, then:
+#   sudo cp mlb-collector.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now mlb-collector
+#   journalctl -u mlb-collector -f
+[Unit]
+Description=MapleLeaf BMS collector (battery bank -> mlb.db and BD.db)
+After=network.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/usr/local/bin/mlb
+ExecStart=/usr/bin/python3 /usr/local/bin/mlb/mlb_collector.py --db /usr/local/bin/mlb/mlb.db --bdata-db /usr/local/bin/monbat/BD.db
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
