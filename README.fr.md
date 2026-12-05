@@ -27,7 +27,7 @@ batteries ──RS485── mlb_collector.py ──┬── mlb.db ──► ml
 |---|---|---|
 | Toutes les 30 s | Mesures (42H) et alarmes (44H) de chaque pack | `mlb.db` : `latest`, `readings`, `events` |
 | Toutes les 5 min, calées sur l'horloge (:00, :05…) | **Les mêmes lignes que bdata.py** : une ligne `BData` par pack, mise à jour de `NbCycles`, heure UTC | `BD.db` |
-| Au démarrage, puis toutes les 6 h | Paramètres (83H) et identification (BDH) | `mlb.db` : `parameters`, `device_info` |
+| Au démarrage, puis toutes les 6 h | Paramètres (83H) et identification (BDH) du pack 0 (maître) | `mlb.db` : `parameters`, `device_info` |
 | Au démarrage, puis toutes les heures | Historique du pack 0 (complet la 1re fois, ensuite les 10 plus récents) | `mlb.db` : `history` |
 | Toutes les heures | Nouveau balayage du bus (pack ajouté ou retiré) | `mlb.db` : `packs` |
 
@@ -149,15 +149,51 @@ Puis `sudo systemctl restart mlb-web` (et `mlb-collector` pour le nouveau `Maple
 ## Test : l'historique des autres packs
 
 Sur le bus, seul le pack 0 répond aux commandes d'historique. Pour vérifier si les autres packs gardent
-leur propre historique, brancher le câble RS485 sur un seul pack à la fois :
+leur propre historique, brancher le câble RS485 sur un seul pack à la fois (voir la section suivante) :
 
 ```
 sudo systemctl stop mlb-collector
 # brancher le câble sur le pack P seul (P = 1, 2, 3 ou 4)
-/usr/bin/python3 MapleLeafBeaver.py --last 4 --history 200 --history-pack P > history-packP.txt
+# seul sur le câble, le pack est à l'adresse 0
+/usr/bin/python3 MapleLeafBeaver.py --last 0 --history 200 --history-pack 0 > history-packP.txt
 # remettre le câble comme avant
 sudo systemctl start mlb-collector
 ```
 
 « Pack P does not answer history requests » : ce pack ne garde pas d'historique accessible.
 Sinon le fichier contient ses événements. Envoyer les fichiers obtenus.
+
+## Mise à jour du 2026-12-05 (soir) : seul le maître répond aux commandes Topband
+
+Le journal de BMS_TOOL l'a montré : dans la chaîne Link IN/OUT, seul le pack maître (adresse 0) répond
+vraiment aux commandes Topband (identification, paramètres, historique, écritures). Aux lectures envoyées
+aux adresses 1 à 4, il répond avec **ses propres données**; les écritures vers ces adresses restent sans
+réponse. Les mesures et alarmes Pylontech (42H/44H) sont, elles, vraiment propres à chaque pack.
+
+Un pack branché seul est à l'adresse 0 et accepte les lectures et les écritures.
+
+- `mlb_collector.py` : identification et paramètres lus sur le pack 0 seulement.
+- `mlb_db.py` : au démarrage, retire les identifications et paramètres enregistrés pour les packs 1 à 4
+  (c'étaient ceux du maître).
+- Page d'un pack : l'identification n'est lue que pour le pack 0. Pour les autres, un fichier facultatif
+  `packs.json`, à côté de `mlb.db`, donne le numéro de série et une étiquette :
+
+```json
+{
+  "1": {"serial": "CCW20240605010175", "label": "Maple Leaf, 2e à partir de la gauche"},
+  "2": {"serial": "CCW20240605010176", "label": "Maple Leaf, 3e"}
+}
+```
+
+- Page Paramètres : « Réglages du BMS maître (pack 0) ».
+
+### Écrire le numéro de série d'un pack esclave
+
+```
+sudo systemctl stop mlb-collector
+# câble RS485 de rasp02 sur le Link IN du pack, seul (les autres câbles Link débranchés)
+/usr/bin/python3 MapleLeafBeaver.py --last 0                      # vérifier qu'il répond à l'adresse 0
+/usr/bin/python3 MapleLeafBeaver.py --debug --set-info 0 PackSerialNumber CCW20240605010171
+# remettre la chaîne comme avant
+sudo systemctl start mlb-collector
+```

@@ -11,6 +11,14 @@ FR = {
     # ---- navigation and common
     "Overview": "Vue d'ensemble", "Pack detail": "Détail d'un pack", "Parameters": "Paramètres",
     "History": "Historique", "read": "lu à", "Print / PDF": "Imprimer / PDF", "Export CSV": "Exporter CSV",
+    "Master pack: read from its BMS.": "Pack maître : lu dans son BMS.",
+    "Label": "Étiquette",
+    "From packs.json: in a chain, only the master pack (address 0) can be identified over RS485.":
+        "Tiré de packs.json : dans une chaîne, seul le pack maître (adresse 0) peut être identifié par RS485.",
+    "In a chain, only the master pack (address 0) can be identified over RS485. Add this pack to packs.json to show its serial here.":
+        "Dans une chaîne, seul le pack maître (adresse 0) peut être identifié par RS485. Ajoutez ce pack à packs.json pour afficher son numéro de série ici.",
+    "Settings of the master BMS (pack 0), read {t}. In a chain, the other packs cannot be read over RS485.":
+        "Réglages du BMS maître (pack 0), lus {t}. Dans une chaîne, les autres packs ne peuvent pas être lus par RS485.",
     "Read-only": "Lecture seule", "Main": "Principal", "Language": "Langue",
     "Data is not up to date.": "Les données ne sont pas à jour.",
     "Last reading": "Dernière lecture", "Check the collector:": "Vérifiez le collecteur :",

@@ -135,14 +135,16 @@ class Collector:
         self.prev_alarms[pack] = now
 
     def params(self):
+        # In a daisy chain only the master (address 0) answers Topband commands for real:
+        # for addresses 1-4 it answers with its own data. Read identification and parameters from pack 0 only.
         dtm = mlb_db.utc_now()
-        for p in self.packs:
-            info = self.bms.get_device_info(p)
+        if 0 in self.packs:
+            info = self.bms.get_device_info(0)
             if info and "Error-" not in info:
-                mlb_db.save_json(self.db, "device_info", p, dtm, info)
-            par = self.bms.get_parameters(p)
+                mlb_db.save_json(self.db, "device_info", 0, dtm, info)
+            par = self.bms.get_parameters(0)
             if par and "Error-" not in par:
-                mlb_db.save_json(self.db, "parameters", p, dtm, par)
+                mlb_db.save_json(self.db, "parameters", 0, dtm, par)
         mlb_db.set_status(self.db, last_params=dtm)
         self.db.commit()
 

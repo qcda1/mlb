@@ -8,8 +8,8 @@ Tables
 - latest      : last live reading per pack: values (42H) and alarms (44H), as JSON
 - readings    : live readings history (42H summary), kept RETENTION_DAYS days
 - events      : alarm/protection/fault/state transitions seen by the collector, all packs
-- parameters  : last parameter set per pack (Topband 83H), as JSON
-- device_info : last identification per pack (Topband BDH), as JSON
+- parameters  : parameter set of the master BMS, pack 0 (Topband 83H), as JSON
+- device_info : identification of the master BMS, pack 0 (Topband BDH), as JSON
 - history     : event history stored in the BMS of pack 0 (Topband 03H), one row per record
 - collector   : key/value status of the collector (heartbeat, cycle time, errors)
 """
@@ -101,6 +101,9 @@ def migrate(conn):
         conn.execute("DELETE FROM history WHERE rowid NOT IN "
                      "(SELECT MIN(rowid) FROM history GROUP BY pack, IFNULL(time, ''), event_code, record_json)")
         conn.execute("UPDATE history SET time = '' WHERE time IS NULL")
+    # Identification and parameters read at addresses 1-4 were the master's data: drop them
+    for table in ("parameters", "device_info"):
+        conn.execute(f"DELETE FROM {table} WHERE pack != 0")
 
 
 def set_status(conn, **kv):

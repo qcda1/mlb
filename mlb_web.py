@@ -220,13 +220,25 @@ def pack_page(n):
         p = next((x for x in packs if x["pack"] == n), None)
         if p is None:
             abort(404, f"Pack {n} not found")
-        info = conn.execute("SELECT dtm, info_json FROM device_info WHERE pack = ?", (n,)).fetchone()
-        par = conn.execute("SELECT params_json FROM parameters WHERE pack = ?", (n,)).fetchone()
+        # Topband identification and parameters are only readable from the master (pack 0)
+        info = conn.execute("SELECT dtm, info_json FROM device_info WHERE pack = 0").fetchone() if n == 0 else None
+        par = conn.execute("SELECT params_json FROM parameters WHERE pack = 0").fetchone()
         events = conn.execute("SELECT * FROM events WHERE pack = ? AND kind != 'state' ORDER BY id DESC LIMIT 8",
                               (n,)).fetchall()
         return render("pack", conn, packs=packs, p=p, info=json.loads(info["info_json"]) if info else None,
-                      par=json.loads(par["params_json"]) if par else {}, events=events,
+                      par=json.loads(par["params_json"]) if par else {}, events=events, label=pack_labels().get(n, {}),
                       temp_labels=TEMP_LABELS, states=STATES, active="pack", pack_n=n)
+
+
+def pack_labels():
+    """Optional packs.json next to the database: {"1": {"serial": "CCW...", "label": "Maple Leaf, left"}}.
+    Physical identification of the slave packs, which cannot be read over RS485 in a chain."""
+    path = os.path.join(os.path.dirname(os.path.abspath(DB)), "packs.json")
+    try:
+        with open(path) as f:
+            return {int(k): v for k, v in json.load(f).items()}
+    except (OSError, ValueError):
+        return {}
 
 
 def param_sets(conn):

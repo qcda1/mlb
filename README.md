@@ -61,9 +61,14 @@ daisy chain (master = 0); DIP switch 1 must stay OFF (9600 baud).
 
 ## Notes
 
-- Only pack 0 answers history requests on a multi-pack bus: the history shown is pack 0's own.
-- All packs of a bank may report the same serial numbers; `MapleLeafBeaver.py --set-info` writes one
-  identification field into a pack (with confirmation and read-back check).
+- In a daisy chain, only the master (address 0) really answers the Topband commands (identification,
+  parameters, history, writes): it answers reads sent to addresses 1-4 with its own data, and ignores
+  writes to them. The collector therefore reads those from pack 0 only. The Pylontech values and alarms
+  (42H/44H) are truly per pack.
+- To identify the slave packs on the pack page, add an optional `packs.json` next to the database:
+  `{"1": {"serial": "CCW20240605010175", "label": "Maple Leaf, 2nd from left"}}`.
+- To write a serial number into a slave pack, connect to that pack alone (it is then address 0) and run
+  `MapleLeafBeaver.py --set-info 0 PackSerialNumber <serial>` with the collector stopped.
 - Missing or corrupted frames (line noise) are retried once automatically.
 
 More details in French: [README.fr.md](README.fr.md).

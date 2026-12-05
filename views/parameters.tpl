@@ -9,10 +9,8 @@
 </div>
 % if not sets:
 <div class="banner warn">{{t('Parameters not read yet: the collector reads them at start, then every 6 hours.')}}</div>
-% elif not diff:
-<div class="banner ok" role="status"><span>{{t('All {n} packs have identical settings ({k} values compared). Read {t}.', n=len(sets), k=len(ref) - 2, t=read)}}</span></div>
 % else:
-<div class="banner warn" role="status"><span>{{t('{n} setting(s) differ between packs: highlighted below (values of pack 0 shown, hover for the others). Read {t}.', n=len(diff), t=read)}}</span></div>
+<div class="banner ok" role="status"><span>{{t('Settings of the master BMS (pack 0), read {t}. In a chain, the other packs cannot be read over RS485.', t=read)}}</span></div>
 % end
 % if sets:
 <div class="grid g-params">

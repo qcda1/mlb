@@ -105,7 +105,19 @@ a = p.get('alarms') or {}
 <dt>{{t('Battery maker')}}</dt><dd class="num">{{info.get('BatteryManufacturer')}}</dd>
 <dt>{{t('Made')}}</dt><dd class="num">{{info.get('ManufactureDate')}}</dd>
 </dl>
-<p class="small" style="margin:10px 0 0">{{t('The packs of this bank report the same serial numbers: they are told apart by address.')}}</p>
+<p class="small" style="margin:10px 0 0">{{t('Master pack: read from its BMS.')}}</p>
+% elif label:
+<dl class="kv">
+% if label.get('serial'):
+<dt>{{t('Pack serial')}}</dt><dd class="num">{{label['serial']}}</dd>
+% end
+% if label.get('label'):
+<dt>{{t('Label')}}</dt><dd>{{label['label']}}</dd>
+% end
+</dl>
+<p class="small" style="margin:10px 0 0">{{t('From packs.json: in a chain, only the master pack (address 0) can be identified over RS485.')}}</p>
+% elif pack_n != 0:
+<p class="small">{{t('In a chain, only the master pack (address 0) can be identified over RS485. Add this pack to packs.json to show its serial here.')}}</p>
 % else:
 <p class="small">{{t('Not read yet.')}}</p>
 % end
