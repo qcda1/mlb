@@ -81,8 +81,10 @@ s'arrête; lancé depuis le menu ou d'un double-clic, il n'a pas de terminal. Le
 `~/.local/share/mlb/mlb.log`.
 
 Sans adaptateur, mlb cherche la banque toutes les 30 s sur tous les ports série (`ttyUSB0`, `ttyUSB2`, `ttyACM0`,
-`ttyS0`... : le nom n'a pas d'importance) et la trouve dès qu'elle est branchée. Débrancher l'adaptateur ne l'arrête pas :
-il reprend la recherche après 5 min sans réponse.
+`ttyS0`... : le nom n'a pas d'importance) et la trouve dès qu'elle est branchée. Si l'adaptateur est débranché, mlb reprend
+la recherche au cycle suivant; si seul le câble de la batterie est débranché (le port reste là), après 5 min sans
+réponse. Pendant la recherche, le journal n'écrit une ligne que lorsque la liste des ports change; il ne dépasse jamais
+4 Mo (`mlb.log` de 1 Mo et 3 copies `mlb.log.1` à `.3`).
 
 Désinstallation : effacer le fichier AppImage, `~/.local/share/applications/mlb.desktop`,
 `~/.local/share/icons/hicolor/256x256/apps/mlb.png` et, pour les données, `~/.local/share/mlb`.

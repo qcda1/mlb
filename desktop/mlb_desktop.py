@@ -158,6 +158,14 @@ def list_serial_ports():
     return [(p.device, p.description or p.device) for p in ports]
 
 
+def port_present(device):
+    """False once the serial port has disappeared (USB adapter unplugged)."""
+    try:
+        return any(p.device == device for p in list_ports.comports())
+    except Exception:
+        return True
+
+
 def answers(device, baudrate=9600):
     """True if pack 0 answers a 42H reading on this port."""
     try:
@@ -175,13 +183,18 @@ def detect(ports=None, baudrate=9600):
     proto_log.setLevel(logging.CRITICAL)  # a wrong or busy port is expected here: no error in the log
     try:
         for device in ports:
-            log.info(f"Trying {device}")
+            log.debug(f"Trying {device}")
             if answers(device, baudrate):
                 log.info(f"Battery bank found on {device}")
+                detect.last_msg = None
                 return device, ports
     finally:
         proto_log.setLevel(level)
-    log.info(f"No battery bank found on {ports or 'no serial port'}")
+    # Logged once per change of the port list, not every 30 s (the log would grow all day without the adapter)
+    msg = f"No battery bank found on {ports or 'no serial port'}; trying again every {RETRY_S} s"
+    if msg != getattr(detect, "last_msg", None):
+        log.info(msg)
+        detect.last_msg = msg
     return None, ports
 
 
@@ -301,6 +314,9 @@ class DesktopCollector(mlb_collector.Collector):
     def check(self, ok):
         if ok:
             self.last_ok = time.time()
+        elif self.auto and not port_present(self.args.device):
+            log.warning(f"{self.args.device} is gone (adapter unplugged): searching again")
+            self.running = False
         elif self.auto and time.time() - self.last_ok > LOST_S:
             log.warning(f"No answer on {self.args.device} for {LOST_S} s: searching again")
             self.running = False
