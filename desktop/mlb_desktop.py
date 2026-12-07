@@ -182,6 +182,108 @@ def detect(ports=None, baudrate=9600):
     return None, ports
 
 
+# ---- Linux: serial port access and application menu --------------------------------
+
+def blocked_ports(ports=None):
+    """Linux: [(device, group)] of USB serial ports this account cannot open (not in the dialout group)."""
+    if not sys.platform.startswith("linux"):
+        return []
+    import grp
+    out = []
+    devices = [p.device for p in list_ports.comports() if p.vid is not None] if ports is None else ports
+    for d in devices:
+        if os.path.exists(d) and not os.access(d, os.R_OK | os.W_OK):
+            try:
+                group = grp.getgrgid(os.stat(d).st_gid).gr_name
+            except (KeyError, OSError):
+                group = "dialout"
+            out.append((d, group))
+    return out
+
+
+def in_group_not_active(group):
+    """True when the account was added to group but this session started before (log out and in again)."""
+    import getpass
+    import grp
+    try:
+        g = grp.getgrnam(group)
+    except KeyError:
+        return False
+    return getpass.getuser() in g.gr_mem and g.gr_gid not in os.getgroups()
+
+
+def grant_access(group):
+    """Add this account to group with pkexec (the system asks for the password). Returns (ok, message)."""
+    import getpass
+    import subprocess
+    try:
+        r = subprocess.run(["pkexec", "usermod", "-aG", group, getpass.getuser()], capture_output=True, text=True,
+                           timeout=300, env=child_env())
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return False, str(e)
+    if r.returncode == 0:
+        log.info(f"Account added to the {group} group")
+        return True, ""
+    return False, (r.stderr or r.stdout or f"pkexec: code {r.returncode}").strip()
+
+
+def child_env():
+    """Environment for other programs (browser, pkexec): without the libraries of the PyInstaller bundle."""
+    env = dict(os.environ)
+    for var in ("LD_LIBRARY_PATH",):
+        orig = env.pop(var + "_ORIG", None)
+        if orig is not None:
+            env[var] = orig
+        elif FROZEN:
+            env.pop(var, None)
+    return env
+
+
+def integrate_appimage():
+    """AppImage: put MapleLeaf BMS in the application menu (~/.local/share/applications), once per location."""
+    appimage = os.environ.get("APPIMAGE")
+    if not appimage or not sys.platform.startswith("linux"):
+        return
+    share = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+    icon_dir = os.path.join(share, "icons", "hicolor", "256x256", "apps")
+    app_dir = os.path.join(share, "applications")
+    desktop = (
+        "[Desktop Entry]\nType=Application\nName=MapleLeaf BMS\n"
+        "Comment=Battery bank monitoring (Maple Leaf Beaver, Topband BMS)\n"
+        "Comment[fr]=Surveillance de la banque de batteries (Maple Leaf Beaver, BMS Topband)\n"
+        f'Exec="{appimage}"\nIcon=mlb\nTerminal=false\nCategories=Utility;Monitor;\n'
+        "StartupWMClass=mlb\n")
+    path = os.path.join(app_dir, "mlb.desktop")
+    try:
+        with open(path, encoding="utf-8") as f:
+            if f.read() == desktop:
+                return
+    except OSError:
+        pass
+    try:
+        import shutil
+        os.makedirs(icon_dir, exist_ok=True)
+        os.makedirs(app_dir, exist_ok=True)
+        shutil.copyfile(os.path.join(HERE, "mlb.png"), os.path.join(icon_dir, "mlb.png"))
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(desktop)
+        log.info(f"Added to the application menu: {path}")
+    except OSError as e:
+        log.warning(f"Could not add to the application menu: {e}")
+
+
+def open_browser(url):
+    """Default browser, started with a clean environment (the bundle's libraries can break it)."""
+    if FROZEN and sys.platform.startswith("linux"):
+        import subprocess
+        try:
+            subprocess.Popen(["xdg-open", url], env=child_env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return
+        except OSError:
+            pass
+    webbrowser.open(url)
+
+
 # ---- collector in a thread ------------------------------------------------------
 
 class DesktopCollector(mlb_collector.Collector):
@@ -234,9 +336,16 @@ class Runner:
                 self.state = {"phase": "searching", "device": None, "tried": self.state.get("tried", [])}
                 device, tried = detect()
                 if not device:
-                    self.state = {"phase": "not_found", "device": None, "tried": tried}
+                    blocked = blocked_ports()
+                    phase = "no_access" if blocked else "not_found"
+                    self.state = {"phase": phase, "device": None, "tried": tried, "blocked": blocked}
                     self.wake.wait(RETRY_S)
                     continue
+            blocked = blocked_ports([device])
+            if blocked:  # chosen port that this account cannot open
+                self.state = {"phase": "no_access", "device": device, "tried": [device], "blocked": blocked}
+                self.wake.wait(RETRY_S)
+                continue
             self.state = {"phase": "running", "device": device, "tried": []}
             config = mlb_collector.Config(device=device, db=self.db_path, interval=int(self.settings["interval"]),
                                           retention_days=int(self.settings["retention_days"]))
@@ -301,6 +410,7 @@ class App:
     window = None
     browser_mode = False
     quit = threading.Event()
+    access = None  # result of the last "give access" button: (ok, message)
 
 
 def same_origin():
@@ -318,7 +428,8 @@ def settings_page():
         return web.render("settings", conn, active="settings", st=st, state=App.runner.state,
                           settings=App.settings.values, ports=list_serial_ports(), folder=App.folder,
                           version=mlb.__version__, browser_mode=App.browser_mode,
-                          saved=request.query.get("saved"), retry_s=RETRY_S)
+                          saved=request.query.get("saved"), retry_s=RETRY_S, access=App.access,
+                          relogin=any(in_group_not_active(g) for _, g in App.runner.state.get("blocked") or []))
 
 
 @route("/settings", method="POST")
@@ -341,6 +452,16 @@ def settings_search():
     same_origin()
     App.runner.restart()
     time.sleep(0.5)
+    redirect("/settings")
+
+
+@route("/settings/access", method="POST")
+def settings_access():
+    """Linux: add this account to the group of the serial port (dialout), with the system's password prompt."""
+    same_origin()
+    blocked = App.runner.state.get("blocked") or blocked_ports()
+    group = blocked[0][1] if blocked else "dialout"
+    App.access = grant_access(group)
     redirect("/settings")
 
 
@@ -390,7 +511,7 @@ def show_running(lock):
                 return
     except OSError:
         pass
-    webbrowser.open(url)
+    open_browser(url)
 
 
 def open_window(url, folder):
@@ -414,12 +535,16 @@ def self_test():
     """Check the built program without a battery bank or a window (used by the GitHub Action)."""
     import tempfile
     ok = True
-    try:
-        import webview  # noqa: F401  (the window must be in the program)
-        log.info(f"self-test: pywebview {getattr(webview, '__version__', '?')}")
-    except Exception as e:
-        log.error(f"self-test: pywebview missing: {e}")
-        ok = not FROZEN
+    if sys.platform == "win32":
+        try:
+            import webview  # noqa: F401  (the Windows program must have its window)
+            log.info(f"self-test: pywebview {getattr(webview, '__version__', '?')}")
+        except Exception as e:
+            log.error(f"self-test: pywebview missing: {e}")
+            ok = not FROZEN
+    if FROZEN and sys.platform.startswith("linux") and not os.path.exists(os.path.join(HERE, "mlb.png")):
+        log.error("self-test: mlb.png missing")
+        ok = False
     with tempfile.TemporaryDirectory() as folder:
         db_path = os.path.join(folder, "mlb.db")
         mlb_db.connect(db_path).close()
@@ -470,13 +595,14 @@ def main(argv=None):
     App.settings = Settings(folder)
     App.runner = Runner(App.settings, db_path)
     log.info(f"mlb bureau {mlb.__version__}, data in {folder}")
+    integrate_appimage()
     server, url = start_web(db_path)
     lock.publish(url)
     App.runner.start()
     try:
         if a.browser or not open_window(url, folder):
             App.browser_mode = True
-            webbrowser.open(url)
+            open_browser(url)
             while not App.quit.wait(1):
                 pass
     except KeyboardInterrupt:

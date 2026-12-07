@@ -1,0 +1,72 @@
+# Builds mlb bureau for Linux: dist/mlb-x86_64.AppImage (PyInstaller + appimagetool).
+# - on every pull request touching the program: build and self-test, AppImage kept 14 days as an artifact
+# - on a version tag (v*): the same, and the AppImage is attached to the GitHub release of the tag
+# - by hand: Actions > "mlb bureau Linux" > Run workflow
+# Built on Ubuntu 22.04 (glibc 2.35): runs on Ubuntu 22.04, Debian 12, Mint 21 and newer.
+name: mlb bureau Linux
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - "mlb/**"
+      - "desktop/**"
+      - "pyproject.toml"
+      - ".github/workflows/desktop-linux.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write   # attach the AppImage to the release of a tag
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install mlb and PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          pip install . pyinstaller
+
+      - name: Version
+        id: version
+        run: |
+          v=$(python -c "import mlb; print(mlb.__version__)")
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "mlb $v"
+
+      - name: Self-test from the sources
+        run: python desktop/mlb_desktop.py --self-test --data-dir "$RUNNER_TEMP/mlb-src"
+
+      - name: Build the program (PyInstaller)
+        run: pyinstaller desktop/pyinstaller.spec --noconfirm --distpath dist --workpath build
+
+      - name: Build the AppImage
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/appimagetool" \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x "$RUNNER_TEMP/appimagetool"
+          desktop/linux/build-appimage.sh "$RUNNER_TEMP/appimagetool"
+
+      - name: Self-test of the AppImage
+        run: |
+          APPIMAGE_EXTRACT_AND_RUN=1 dist/mlb-x86_64.AppImage --self-test --data-dir "$RUNNER_TEMP/mlb-app" \
+            || { cat "$RUNNER_TEMP/mlb-app/mlb.log"; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mlb-linux-${{ steps.version.outputs.version }}
+          path: dist/mlb-x86_64.AppImage
+          retention-days: 14
+
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/mlb-x86_64.AppImage

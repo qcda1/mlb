@@ -9,7 +9,32 @@
 <div class="grid g-params">
 <section class="card">
 <h2>{{t('Connection')}}</h2>
-% if state['phase'] == 'searching':
+% if state['phase'] == 'no_access':
+<div class="banner bad" role="alert" style="margin-top:10px"><span>
+<b>{{t('This account cannot open the serial port {p}.', p=', '.join(d for d, _ in state['blocked']))}}</b>
+% if relogin:
+{{t('The account is already in the {g} group: log out and log in again (or restart the computer).', g=state['blocked'][0][1])}}
+% else:
+{{t('On Linux the account must be in the {g} group. Give access with the button below (the system asks for your password), then log out and log in again.', g=state['blocked'][0][1])}}
+<br><span class="small">{{t('Or in a terminal:')}} <span class="num">sudo usermod -aG {{state['blocked'][0][1]}} $USER</span></span>
+% end
+</span></div>
+% if not relogin:
+<form method="post" action="/settings/access" style="margin-top:10px"><button type="submit" class="btn primary">{{t('Give access to the serial port')}}</button></form>
+% end
+% end
+% if access:
+<div class="banner {{'ok' if access[0] else 'bad'}}" role="status" style="margin-top:10px"><span>
+% if access[0]:
+<b>{{t('Access given.')}}</b> {{t('Log out and log in again (or restart the computer) for it to take effect.')}}
+% else:
+<b>{{t('Access not given:')}}</b> <span class="num">{{access[1]}}</span>
+% end
+</span></div>
+% end
+% if state['phase'] == 'no_access':
+% pass
+% elif state['phase'] == 'searching':
 <div class="banner warn" role="status" style="margin-top:10px"><span>{{t('Searching for the battery bank…')}}</span></div>
 % elif state['phase'] == 'not_found':
 <div class="banner bad" role="alert" style="margin-top:10px"><span>

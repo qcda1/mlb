@@ -1,6 +1,6 @@
 # mlb bureau
 
-Un seul programme pour surveiller la banque de batteries depuis un ordinateur Windows (Linux viendra ensuite),
+Un seul programme pour surveiller la banque de batteries depuis un ordinateur Windows ou Linux,
 sans Raspberry Pi : on branche l'adaptateur USB-RS485, on lance **MapleLeaf BMS**, on voit l'état des batteries.
 Mêmes pages que mlb serveur (vue d'ensemble, détail d'un pack, paramètres, historique), plus une page **Réglages**.
 
@@ -10,8 +10,9 @@ Mêmes pages que mlb serveur (vue d'ensemble, détail d'un pack, paramètres, hi
   chaque pack toutes les 30 s, paramètres et identification du maître toutes les 6 h, historique du pack 0 toutes les heures.
 - **Pages web** (`mlb.web`) servies seulement sur `127.0.0.1` (invisibles des autres ordinateurs), port 8581 s'il est
   libre, sinon un port libre quelconque.
-- **Fenêtre** native (pywebview, moteur Edge WebView2 de Windows). Si elle ne peut pas s'ouvrir, le navigateur par défaut
-  affiche les pages; on quitte alors par Réglages > **Quitter mlb**.
+- **Fenêtre** native sous Windows (pywebview, moteur Edge WebView2). Sous Linux, et sous Windows si la fenêtre ne peut pas
+  s'ouvrir, le navigateur par défaut affiche les pages; on quitte alors par Réglages > **Quitter mlb**. Fermer l'onglet
+  laisse mlb lire en arrière-plan; relancer MapleLeaf BMS rouvre la page.
 - **Port série trouvé automatiquement** : chaque port (adaptateurs FTDI d'abord, puis CH340, puis les autres; les ports
   Bluetooth sont ignorés) reçoit une lecture 42H à l'adresse 0. Si rien ne répond, nouvel essai toutes les 30 s. Si la
   banque ne répond plus pendant 5 min (adaptateur changé de prise USB), nouvelle recherche. On peut aussi choisir le port
@@ -54,6 +55,25 @@ lecture toutes les 30 s). Les événements, paramètres et l'historique du BMS s
 Désinstallation : Paramètres Windows > Applications > MapleLeaf BMS (mlb). Effacer ensuite `%LOCALAPPDATA%\mlb` pour
 retirer aussi les données.
 
+## Installation (Linux x86_64)
+
+Ubuntu 22.04, Debian 12, Mint 21 ou plus récent.
+
+1. **Adaptateur USB-RS485** : FTDI recommandé (pilote dans Linux). Avec un CH340 sous Ubuntu, le service `brltty`
+   (afficheurs braille) s'empare parfois du port, qui disparaît aussitôt branché : `sudo apt remove brltty` si vous
+   n'avez pas d'afficheur braille.
+2. Télécharger `mlb-x86_64.AppImage` (page *Releases* du dépôt, ou artefact de l'Action *mlb bureau Linux*), le rendre
+   exécutable (clic droit > Propriétés > Autoriser l'exécution, ou `chmod +x mlb-x86_64.AppImage`) et l'ouvrir.
+   Un bon endroit : `~/Applications/`. Au premier lancement, **MapleLeaf BMS** s'ajoute au menu des applications
+   (`~/.local/share/applications/mlb.desktop`); déplacer le fichier puis le relancer met le menu à jour.
+3. **Accès au port série** : sous Linux, le compte doit faire partie du groupe `dialout` (`uucp` sous Arch). Si ce
+   n'est pas le cas, la page Réglages le dit et offre le bouton **Donner l'accès au port série** : le système demande
+   le mot de passe (pkexec), puis il faut fermer la session et la rouvrir. À la main :
+   `sudo usermod -aG dialout $USER`, puis fermer et rouvrir la session.
+
+Désinstallation : effacer le fichier AppImage, `~/.local/share/applications/mlb.desktop`,
+`~/.local/share/icons/hicolor/256x256/apps/mlb.png` et, pour les données, `~/.local/share/mlb`.
+
 ## Lancer depuis les sources (Windows ou Linux)
 
 ```
@@ -62,11 +82,10 @@ python desktop/mlb_desktop.py     # --browser : navigateur au lieu de la fenêtr
 python desktop/mlb_desktop.py --self-test   # vérifie les pages sans fenêtre ni batteries, code de sortie 0 si tout va bien
 ```
 
-Sous Linux, l'utilisateur doit être membre du groupe `dialout` pour ouvrir `/dev/ttyUSB0`
-(`sudo usermod -aG dialout $USER`, puis fermer et rouvrir la session). La fenêtre native demande GTK ou Qt;
-sans eux, le navigateur prend le relais.
+Depuis les sources sous Linux, pywebview ouvre une fenêtre si GTK (WebKit2) ou Qt est installé; sinon le navigateur
+prend le relais. L'AppImage utilise toujours le navigateur (GTK et Qt ne voyagent pas bien dans un paquet unique).
 
-## Fabrication de mlb-setup.exe
+## Fabrication de mlb-setup.exe (Windows)
 
 L'Action GitHub [`.github/workflows/desktop-windows.yml`](../.github/workflows/desktop-windows.yml) le fait sur Windows :
 
@@ -77,3 +96,15 @@ L'Action GitHub [`.github/workflows/desktop-windows.yml`](../.github/workflows/d
 Elle tourne à chaque demande de fusion qui touche le programme (l'installateur est gardé 14 jours comme artefact),
 à la main (*Actions > mlb bureau Windows > Run workflow*) et à chaque étiquette `v*`, où `mlb-setup.exe` est joint à la
 version GitHub. La version affichée vient de `mlb/__init__.py`.
+
+## Fabrication de l'AppImage (Linux)
+
+L'Action [`.github/workflows/desktop-linux.yml`](../.github/workflows/desktop-linux.yml), sur Ubuntu 22.04, mêmes
+déclencheurs que pour Windows :
+
+1. `pip install . pyinstaller`, puis `--self-test` depuis les sources;
+2. `pyinstaller desktop/pyinstaller.spec` : dossier `dist/mlb/` (sans pywebview sous Linux);
+3. `desktop/linux/build-appimage.sh` avec [appimagetool](https://github.com/AppImage/appimagetool) :
+   `dist/mlb-x86_64.AppImage`, puis `--self-test` de l'AppImage.
+
+Une étiquette `v*` joint donc à la même version GitHub `mlb-setup.exe` et `mlb-x86_64.AppImage`.

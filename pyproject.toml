@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mlb"
-version = "0.3.0"
+version = "0.4.0"
 description = "Monitoring of Maple Leaf Beaver / RUiXU LiFePO4 battery banks (Topband BMS), in English and French"
 readme = "README.md"
 license = {text = "MIT"}
