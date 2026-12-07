@@ -8,7 +8,7 @@ It replaces the vendor's Windows tool (BMS_TOOL V3.36). Two ways to use it, from
 | | For | Form |
 |---|---|---|
 | **mlb serveur** (`server/`) | a Raspberry Pi or Linux server near the batteries | two systemd services, `mlb-collector` and `mlb-web` |
-| **mlb bureau** (`desktop/`, to come) | a Windows or Linux computer only | one program to install: reads the bank and shows the dashboard |
+| **mlb bureau** (`desktop/`) | a Windows computer only (Linux later) | one program to install, `mlb-setup.exe`: reads the bank and shows the dashboard in its own window, see [desktop/README.md](desktop/README.md) |
 
 ```
 batteries ──RS485── collector ──┬── mlb.db ──► web ──► http://<pi>:8080
@@ -36,7 +36,7 @@ The protocol knowledge comes from reverse engineering the vendor tool, the use o
 |---|---|
 | `mlb/` | Common core (Python package): `collector.py` (bus → `mlb.db`), `db.py` (schema), `web.py` + `views/` + `static/` (pages), `i18n.py` (French) |
 | `server/` | mlb serveur: `mlb-collector.py`, `mlb-web.py`, `bdata.py` (BD.db for Grafana, optional), `systemd/` units, `install.sh` |
-| `desktop/` | mlb bureau (to come) |
+| `desktop/` | mlb bureau: `mlb_desktop.py` (collector thread + local web + window), `views/settings.tpl`, `pyinstaller.spec`, `windows/installer.iss`; built by `.github/workflows/desktop-windows.yml` |
 | `tools/` | Diagnostic tools (`addr_scan.py`...) |
 | `docs/` | [README.fr.md](docs/README.fr.md) (details in French), [bus-can.md](docs/bus-can.md), [migration-rasp02.md](docs/migration-rasp02.md) |
 | `pyproject.toml` | Package and dependencies (`bottle`, `pyserial`, `MapleLeafBeaver`) |

@@ -23,6 +23,9 @@ MapleLeaf BMS
 <a href="/pack/{{get('pack_n', 0)}}" class="{{'on' if active == 'pack' else ''}}">{{t('Pack detail')}}</a>
 <a href="/parameters" class="{{'on' if active == 'parameters' else ''}}">{{t('Parameters')}}</a>
 <a href="/history" class="{{'on' if active == 'history' else ''}}">{{t('History')}}</a>
+% if desktop:
+<a href="/settings" class="{{'on' if active == 'settings' else ''}}">{{t('Settings')}}</a>
+% end
 </nav>
 <div class="conn">
 <span><span class="dot {{'stale' if st['stale'] else ''}}"></span>{{st.get('device', '?')}} · {{t('read')}} {{local(st.get('heartbeat'))[11:]}}</span>
@@ -33,7 +36,12 @@ MapleLeaf BMS
 <main>
 <div class="printonly small">MapleLeaf BMS · {{title}} · {{t('Printed')}} {{printed}}</div>
 % if st['stale']:
-<div class="banner bad" role="alert"><span><b>{{t('Data is not up to date.')}}</b> {{t('Last reading')}} {{local(st.get('heartbeat'))}}. {{t('Check the collector:')}} <span class="num">systemctl status mlb-collector</span></span></div>
+<div class="banner bad" role="alert"><span><b>{{t('Data is not up to date.')}}</b> {{t('Last reading')}} {{local(st.get('heartbeat'))}}.
+% if desktop:
+<a href="/settings">{{t('Check the connection in Settings.')}}</a></span></div>
+% else:
+{{t('Check the collector:')}} <span class="num">systemctl status mlb-collector</span></span></div>
+% end
 % end
 % if alerts:
 <div class="banner bad alerts" role="alert">

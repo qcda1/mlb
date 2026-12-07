@@ -66,6 +66,7 @@ class Config:
     history_interval: int = 3600
     last: int = MapleLeafBeaver.NBPACK  # highest pack address to scan
     once: bool = False                  # one cycle (sinks written at once), then stop
+    retention_days: int = mlb_db.RETENTION_DAYS  # live readings kept this many days
 
 
 class Sink:
@@ -222,7 +223,7 @@ class Collector:
                     self.history()
                     self.next_history = time.time() + a.history_interval
                 if time.time() - last_purge > 86400:
-                    mlb_db.purge(self.db)
+                    mlb_db.purge(self.db, a.retention_days)
                     self.db.commit()
                     last_purge = time.time()
                 mlb_db.set_status(self.db, heartbeat=mlb_db.utc_now(), cycle_s=round(time.time() - t0, 1))

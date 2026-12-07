@@ -1,5 +1,79 @@
-# mlb bureau (à venir)
+# mlb bureau
 
-Un seul programme pour Windows (d'abord) et Linux : le collecteur dans un fil d'exécution, le serveur web sur
-`127.0.0.1` et une fenêtre. Il utilisera le même cœur que mlb serveur (`mlb.collector`, `mlb.web`), sans systemd
-ni BD.db. Prévu ici : `mlb_desktop.py`, `pyinstaller.spec`, `windows/installer.iss`, `linux/`.
+Un seul programme pour surveiller la banque de batteries depuis un ordinateur Windows (Linux viendra ensuite),
+sans Raspberry Pi : on branche l'adaptateur USB-RS485, on lance **MapleLeaf BMS**, on voit l'état des batteries.
+Mêmes pages que mlb serveur (vue d'ensemble, détail d'un pack, paramètres, historique), plus une page **Réglages**.
+
+## Ce que fait le programme
+
+- **Collecteur** (`mlb.collector`, le même que mlb serveur) dans un fil d'exécution : mesures 42H et alarmes 44H de
+  chaque pack toutes les 30 s, paramètres et identification du maître toutes les 6 h, historique du pack 0 toutes les heures.
+- **Pages web** (`mlb.web`) servies seulement sur `127.0.0.1` (invisibles des autres ordinateurs), port 8581 s'il est
+  libre, sinon un port libre quelconque.
+- **Fenêtre** native (pywebview, moteur Edge WebView2 de Windows). Si elle ne peut pas s'ouvrir, le navigateur par défaut
+  affiche les pages; on quitte alors par Réglages > **Quitter mlb**.
+- **Port série trouvé automatiquement** : chaque port (adaptateurs FTDI d'abord, puis CH340, puis les autres; les ports
+  Bluetooth sont ignorés) reçoit une lecture 42H à l'adresse 0. Si rien ne répond, nouvel essai toutes les 30 s. Si la
+  banque ne répond plus pendant 5 min (adaptateur changé de prise USB), nouvelle recherche. On peut aussi choisir le port
+  dans **Réglages**.
+- **Lecture seule** : aucune écriture dans les BMS.
+- **Un seul exemplaire à la fois** (fichier verrou) : un bus RS485 n'admet qu'un maître. Relancer le programme ramène la
+  fenêtre déjà ouverte au premier plan.
+
+## Données
+
+Tout est dans le dossier de l'utilisateur, gardé à la désinstallation :
+
+| Système | Dossier |
+|---|---|
+| Windows | `%LOCALAPPDATA%\mlb` (par exemple `C:\Users\<nom>\AppData\Local\mlb`) |
+| Linux | `~/.local/share/mlb` |
+
+| Fichier | Contenu |
+|---|---|
+| `mlb.db` | base SQLite, même format que mlb serveur |
+| `settings.json` | réglages : port (`auto` ou `COM3`...), rétention, période de lecture |
+| `packs.json` | facultatif : étiquettes et numéros de série des packs esclaves, comme sur rasp02 |
+| `mlb.log` | journal (1 Mo, 3 copies) |
+
+Rétention des lectures : **90 jours** par défaut, modifiable dans Réglages (environ 9 Mo par pack et par mois à une
+lecture toutes les 30 s). Les événements, paramètres et l'historique du BMS sont gardés sans limite (ils sont petits).
+
+## Installation (Windows 10 ou 11)
+
+1. **Adaptateur USB-RS485** : un adaptateur à puce **FTDI** (FT232R) est recommandé, son pilote vient avec Windows.
+   Un adaptateur à puce **CH340** fonctionne aussi, mais demande parfois d'installer le pilote du fabricant (WCH).
+   Branchement : RJ45 sur le **Link IN du pack maître** (adresse 0) : RS485-B sur la broche 1, RS485-A sur la broche 2.
+2. Télécharger `mlb-setup.exe` (page *Releases* du dépôt, ou artefact de l'Action *mlb bureau Windows*) et l'ouvrir.
+   Aucun droit d'administrateur n'est demandé : le programme s'installe dans `%LOCALAPPDATA%\Programs\mlb`.
+3. **Avertissement SmartScreen** : l'exécutable n'est pas signé (un certificat de signature est payant), Windows affiche
+   donc « Windows a protégé votre ordinateur ». Cliquer **Informations complémentaires**, puis **Exécuter quand même**.
+   Cet avertissement ne revient pas pour la même version.
+4. Lancer **MapleLeaf BMS** depuis le menu Démarrer. La page Réglages indique le port trouvé et les packs qui répondent.
+
+Désinstallation : Paramètres Windows > Applications > MapleLeaf BMS (mlb). Effacer ensuite `%LOCALAPPDATA%\mlb` pour
+retirer aussi les données.
+
+## Lancer depuis les sources (Windows ou Linux)
+
+```
+pip install ".[desktop]"          # mlb, MapleLeafBeaver, pywebview
+python desktop/mlb_desktop.py     # --browser : navigateur au lieu de la fenêtre; --data-dir DOSSIER; --log-level DEBUG
+python desktop/mlb_desktop.py --self-test   # vérifie les pages sans fenêtre ni batteries, code de sortie 0 si tout va bien
+```
+
+Sous Linux, l'utilisateur doit être membre du groupe `dialout` pour ouvrir `/dev/ttyUSB0`
+(`sudo usermod -aG dialout $USER`, puis fermer et rouvrir la session). La fenêtre native demande GTK ou Qt;
+sans eux, le navigateur prend le relais.
+
+## Fabrication de mlb-setup.exe
+
+L'Action GitHub [`.github/workflows/desktop-windows.yml`](../.github/workflows/desktop-windows.yml) le fait sur Windows :
+
+1. `pip install ".[desktop]" pyinstaller`, puis `--self-test` depuis les sources;
+2. `pyinstaller desktop/pyinstaller.spec` : dossier `dist/mlb/` avec `mlb.exe` (sans console), puis `--self-test` de l'exécutable;
+3. Inno Setup (`desktop/windows/installer.iss`) : `dist/mlb-setup.exe`, en français ou en anglais selon Windows.
+
+Elle tourne à chaque demande de fusion qui touche le programme (l'installateur est gardé 14 jours comme artefact),
+à la main (*Actions > mlb bureau Windows > Run workflow*) et à chaque étiquette `v*`, où `mlb-setup.exe` est joint à la
+version GitHub. La version affichée vient de `mlb/__init__.py`.
