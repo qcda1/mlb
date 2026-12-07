@@ -1,6 +1,6 @@
 """SQLite storage for the MapleLeaf BMS application (mlb.db).
 
-The collector (mlb_collector.py) is the only writer; the web server only reads.
+The collector (mlb.collector) is the only writer; the web server only reads.
 WAL mode lets the web server read while the collector writes.
 
 Tables

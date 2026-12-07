@@ -1,0 +1,19 @@
+# systemd unit for the MapleLeaf BMS web server (mlb serveur), read-only on mlb.db.
+# Paths below are those of rasp02 (clone in /usr/local/bin/mlb, virtual env in .venv, see server/install.sh).
+#   sudo cp server/systemd/mlb-web.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now mlb-web
+# Then open http://rasp02:8080
+[Unit]
+Description=MapleLeaf BMS web server (mlb.db -> http://rasp02:8080)
+After=network.target mlb-collector.service
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/usr/local/bin/mlb
+ExecStart=/usr/local/bin/mlb/.venv/bin/python /usr/local/bin/mlb/server/mlb-web.py --db /usr/local/bin/mlb/mlb.db --port 8080
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

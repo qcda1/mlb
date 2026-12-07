@@ -1,25 +1,30 @@
-# MapleLeaf BMS : collecteur et serveur web (étape 7)
+# mlb : collecteur et serveur web (mlb serveur)
 
 Le collecteur est le **seul** programme qui interroge la banque de batteries. Il remplace `bdata.py`
 sur rasp02 : un bus RS485 n'accepte qu'un maître à la fois.
 
 ```
-batteries ──RS485── mlb_collector.py ──┬── mlb.db ──► mlb_web.py ──► http://rasp02:8080
-                                       └── BD.db  ──► Grafana (mêmes lignes que bdata.py)
+batteries ──RS485── collecteur ──┬── mlb.db ──► serveur web ──► http://rasp02:8080
+                                 └── BD.db  ──► Grafana (mêmes lignes que bdata.py, option --bdata-db)
 ```
 
 ## Fichiers
 
 | Fichier | Rôle |
 |---|---|
-| `mlb_collector.py` | Service : lit le bus et écrit dans les deux bases |
-| `mlb_db.py` | Schéma et accès à `mlb.db` (le serveur web l'utilisera aussi) |
-| `MapleLeafBeaver.py` | Copie du module (branche `develop`, avec `get_alarms()` et `get_history()`) |
-| `mlb-collector.service` | Unité systemd du collecteur |
-| `mlb_web.py` | Serveur web (Bottle) : lit `mlb.db`, ne parle jamais aux batteries |
-| `mlb_i18n.py` | Textes français des pages (et des alarmes et événements du BMS) |
-| `views/*.tpl`, `static/style.css` | Pages et style (même apparence que les maquettes) |
-| `mlb-web.service` | Unité systemd du serveur web |
+| `mlb/collector.py` | Cœur du collecteur : lit le bus et écrit dans `mlb.db` |
+| `mlb/db.py` | Schéma et accès à `mlb.db` |
+| `mlb/web.py` | Serveur web (Bottle) : lit `mlb.db`, ne parle jamais aux batteries |
+| `mlb/i18n.py` | Textes français des pages (et des alarmes et événements du BMS) |
+| `mlb/views/*.tpl`, `mlb/static/style.css` | Pages et style |
+| `server/mlb-collector.py` | Service collecteur de mlb serveur (cœur + option BD.db) |
+| `server/bdata.py` | Écriture dans BD.db pour Grafana, active seulement avec `--bdata-db` |
+| `server/mlb-web.py` | Service web de mlb serveur |
+| `server/systemd/*.service` | Unités systemd |
+| `server/install.sh` | Environnement Python (`.venv/`) et installation des unités |
+| MapleLeafBeaver | Module de protocole, installé comme dépendance à une version fixe (voir `pyproject.toml`); commande `.venv/bin/mapleleafbeaver` |
+
+Passage de l'ancienne structure (fichiers à plat) à celle-ci sur rasp02 : [migration-rasp02.md](migration-rasp02.md).
 
 ## Ce que fait le collecteur
 
@@ -45,27 +50,16 @@ toutes les 6 h, et l'historique complet environ 45 s au démarrage.
 
 ## Installation sur rasp02
 
-1. **Vérifier le schéma de BData** (il doit avoir 36 colonnes, comme les lignes de bdata.py) :
-   ```
-   sqlite3 BD.db ".schema BData" ".schema NbCycles"
-   ```
-2. Copier le dossier, par exemple dans `/home/pi/mlb/`, puis faire un essai d'un seul cycle
-   **avec bdata.py arrêté**, sur une copie de BD.db :
-   ```
-   cp /home/pi/bdata/BD.db /tmp/BD-test.db
-   python3 mlb_collector.py --once --db /tmp/mlb-test.db --bdata-db /tmp/BD-test.db --log-level DEBUG
-   sqlite3 /tmp/BD-test.db "SELECT * FROM BData ORDER BY rowid DESC LIMIT 5"
-   ```
-3. Arrêter et désactiver bdata.py (cron, systemd ou autre).
-4. Ajuster `User`, `WorkingDirectory` et les chemins dans `mlb-collector.service`, puis :
-   ```
-   sudo cp mlb-collector.service /etc/systemd/system/
-   sudo systemctl daemon-reload
-   sudo systemctl enable --now mlb-collector
-   journalctl -u mlb-collector -f
-   ```
+Voir le [README](../README.md#installation-of-mlb-serveur-raspberry-pi-os--debian) et, pour passer de l'ancienne
+structure, [migration-rasp02.md](migration-rasp02.md). Essai d'un seul cycle **avec le service arrêté**, sur une copie de BD.db :
 
-Python : `pyserial` seulement (déjà installé). Le port est trouvé par sa description « USB2.0-Serial »,
+```
+cp /usr/local/bin/monbat/BD.db /tmp/BD-test.db
+.venv/bin/python server/mlb-collector.py --once --db /tmp/mlb-test.db --bdata-db /tmp/BD-test.db --log-level DEBUG
+sqlite3 /tmp/BD-test.db "SELECT * FROM BData ORDER BY rowid DESC LIMIT 5"
+```
+
+Le port est trouvé par sa description « USB2.0-Serial »,
 comme dans bdata.py, ou imposé avec `--device`.
 
 ## Vérifier que tout tourne
@@ -84,7 +78,7 @@ afficher « données périmées » si le collecteur s'arrête.
 ```
 --device /dev/ttyUSB0   port série (défaut : adaptateur « USB2.0-Serial »)
 --db mlb.db             base de l'application
---bdata-db BD.db        base de bdata.py pour Grafana ('' pour désactiver)
+--bdata-db BD.db        base de bdata.py pour Grafana (server/mlb-collector.py seulement; désactivé par défaut)
 --interval 30           période des mesures, s
 --bdata-interval 300    période de BD.db, s
 --param-interval 21600  période des paramètres, s
@@ -94,7 +88,7 @@ afficher « données périmées » si le collecteur s'arrête.
 
 ## Serveur web
 
-`mlb_web.py` sert les quatre écrans des maquettes à partir de `mlb.db`, en lecture seule :
+`mlb/web.py` sert les quatre écrans des maquettes à partir de `mlb.db`, en lecture seule :
 
 | Adresse | Contenu |
 |---|---|
@@ -108,14 +102,11 @@ afficher « données périmées » si le collecteur s'arrête.
 Si le collecteur ne met plus `mlb.db` à jour (plus de 90 s sans cycle), chaque page affiche un bandeau rouge
 « Data is not up to date ».
 
-Installation (Bottle est déjà sur rasp02 pour conda; pour le Python système : `sudo apt install python3-bottle`) :
-```
-/usr/bin/python3 -c "import bottle; print(bottle.__version__)"
-sudo cp mlb-web.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now mlb-web
-```
-Puis ouvrir `http://rasp02:8080` (ou l'adresse IP de rasp02). Pour changer de port : `--port` dans `mlb-web.service`.
+Ouvrir `http://rasp02:8080` (ou l'adresse IP de rasp02). Pour changer de port : `--port` dans `mlb-web.service`.
+
+## Journal des mises à jour (avant la restructuration du 2026-12-07)
+
+Les noms de fichiers de ces sections sont ceux de l'ancienne structure à plat (`mlb_collector.py` est devenu `mlb/collector.py`, etc.).
 
 ## Mise à jour du 2026-12-05
 
@@ -155,7 +146,7 @@ leur propre historique, brancher le câble RS485 sur un seul pack à la fois (vo
 sudo systemctl stop mlb-collector
 # brancher le câble sur le pack P seul (P = 1, 2, 3 ou 4)
 # seul sur le câble, le pack est à l'adresse 0
-/usr/bin/python3 MapleLeafBeaver.py --last 0 --history 200 --history-pack 0 > history-packP.txt
+/usr/local/bin/mlb/.venv/bin/mapleleafbeaver --last 0 --history 200 --history-pack 0 > history-packP.txt
 # remettre le câble comme avant
 sudo systemctl start mlb-collector
 ```
@@ -192,8 +183,8 @@ Un pack branché seul est à l'adresse 0 et accepte les lectures et les écritur
 ```
 sudo systemctl stop mlb-collector
 # câble RS485 de rasp02 sur le Link IN du pack, seul (les autres câbles Link débranchés)
-/usr/bin/python3 MapleLeafBeaver.py --last 0                      # vérifier qu'il répond à l'adresse 0
-/usr/bin/python3 MapleLeafBeaver.py --debug --set-info 0 PackSerialNumber CCW20240605010171
+/usr/local/bin/mlb/.venv/bin/mapleleafbeaver --last 0                      # vérifier qu'il répond à l'adresse 0
+/usr/local/bin/mlb/.venv/bin/mapleleafbeaver --debug --set-info 0 PackSerialNumber CCW20240605010171
 # remettre la chaîne comme avant
 sudo systemctl start mlb-collector
 ```
@@ -207,8 +198,8 @@ lues en continu par le collecteur.
 1. Arrêter le collecteur : `sudo systemctl stop mlb-collector`.
 2. Pour chaque pack, câble RS485 de rasp02 sur son Link IN, les autres câbles Link débranchés (le pack seul est à l'adresse 0) :
    ```
-   /usr/bin/python3 MapleLeafBeaver.py --last 0 > pack-<numéro>-AAAA-MM-JJ.txt 2>&1
-   /usr/bin/python3 MapleLeafBeaver.py --last 0 --history 200 --history-pack 0 > historique-<numéro>-AAAA-MM-JJ.txt 2>&1
+   /usr/local/bin/mlb/.venv/bin/mapleleafbeaver --last 0 > pack-<numéro>-AAAA-MM-JJ.txt 2>&1
+   /usr/local/bin/mlb/.venv/bin/mapleleafbeaver --last 0 --history 200 --history-pack 0 > historique-<numéro>-AAAA-MM-JJ.txt 2>&1
    ```
    Vérifier dans le fichier que `PackSerialNumber` est bien celui du pack visé.
 3. Comparer les réglages d'une fois à l'autre (ils ne devraient pas changer) et noter les alarmes ou protections de l'historique.

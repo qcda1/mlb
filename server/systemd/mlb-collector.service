@@ -1,0 +1,22 @@
+# systemd unit for the MapleLeaf BMS collector (mlb serveur).
+# Paths below are those of rasp02 (clone in /usr/local/bin/mlb, virtual env in .venv, see server/install.sh).
+# Adjust User, the paths and the options, then:
+#   sudo cp server/systemd/mlb-collector.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now mlb-collector
+#   journalctl -u mlb-collector -f
+# To also write the bdata.py rows for Grafana, add to ExecStart: --bdata-db /path/to/BD.db
+# (server/install.sh --bdata-db PATH does it).
+[Unit]
+Description=MapleLeaf BMS collector (battery bank -> mlb.db)
+After=network.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/usr/local/bin/mlb
+ExecStart=/usr/local/bin/mlb/.venv/bin/python /usr/local/bin/mlb/server/mlb-collector.py --db /usr/local/bin/mlb/mlb.db
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

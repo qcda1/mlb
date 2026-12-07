@@ -1,30 +1,34 @@
-#!/usr/bin/env python3
-"""MapleLeaf BMS collector: the only program that talks to the battery bank.
+"""MapleLeaf BMS collector: the only part of mlb that talks to the battery bank.
 
-It replaces bdata.py on rasp02 (an RS485 bus allows a single master):
-- every --interval seconds (30): live values (42H) and alarms (44H) of every pack -> mlb.db
-- every --bdata-interval seconds (300, aligned on the clock): the same rows bdata.py wrote
-  into BD.db (tables BData and NbCycles, UTC time), so Grafana keeps working unchanged
-- at start and every --param-interval seconds (6 h): parameters and identification -> mlb.db
-- at start and every --history-interval seconds (1 h): history of pack 0 -> mlb.db
+An RS485 bus allows a single master, so only one collector may run at a time.
+- every interval seconds (30): live values (42H) and alarms (44H) of every pack -> mlb.db
+- at start and every param_interval seconds (6 h): parameters and identification -> mlb.db
+- at start and every history_interval seconds (1 h): history of pack 0 -> mlb.db
 - every hour: scan the bus again for packs added or removed
+- optional sinks receive the live values on their own clock-aligned period
+  (mlb serveur uses one to write BD.db for Grafana, see server/bdata.py)
 
-Usage: python3 mlb_collector.py [--device /dev/ttyUSB0] [--db mlb.db] [--bdata-db BD.db]
-       python3 mlb_collector.py --once      (one cycle, then stop: for tests)
+The core knows nothing of systemd or Grafana: everything comes from Config and the sinks.
+
+Usage: python3 -m mlb.collector [--device /dev/ttyUSB0] [--db mlb.db]
+       python3 -m mlb.collector --once      (one cycle, then stop: for tests)
+(mlb serveur runs it through server/mlb-collector.py, which adds the BD.db option)
 """
 
 import argparse
 import logging
 import signal
-import sqlite3
 import time
+from dataclasses import dataclass
 
 from serial.tools import list_ports
 
-import mlb_db
+from . import db as mlb_db
 from MapleLeafBeaver import MapleLeafBeaver
 
 log = logging.getLogger("mlb_collector")
+
+USB_ADAPTER_NAME = "USB2.0-Serial"
 
 ALARM_KINDS = (("Status", "state"), ("Alarms", "alarm"), ("Protections", "protection"), ("Faults", "fault"))
 
@@ -51,9 +55,33 @@ def alarm_set(alarms):
     return active
 
 
+@dataclass
+class Config:
+    """Collector settings. Periods in seconds."""
+    device: str
+    db: str = "mlb.db"
+    baudrate: int = 9600
+    interval: int = 30
+    param_interval: int = 6 * 3600
+    history_interval: int = 3600
+    last: int = MapleLeafBeaver.NBPACK  # highest pack address to scan
+    once: bool = False                  # one cycle (sinks written at once), then stop
+
+
+class Sink:
+    """Receives the live values of every cycle-aligned period (e.g. BD.db for Grafana).
+    write() gets the collector (for its mlb.db connection) and {pack: values of 42H}."""
+    name = "sink"
+    period = 300
+
+    def write(self, collector, values_by_pack):
+        raise NotImplementedError
+
+
 class Collector:
-    def __init__(self, args):
+    def __init__(self, args, sinks=()):
         self.args = args
+        self.sinks = list(sinks)
         self.bms = MapleLeafBeaver(args.device, args.baudrate)
         self.db = mlb_db.connect(args.db)
         self.packs = []
@@ -62,7 +90,7 @@ class Collector:
         self.next_scan = 0
         self.next_params = 0
         self.next_history = 0
-        self.next_bdata = self.aligned(time.time(), args.bdata_interval) if args.bdata_db else None
+        self.next_sink = {id(k): self.aligned(time.time(), k.period) for k in self.sinks}
         self.history_done_once = False
         self.running = True
 
@@ -84,7 +112,7 @@ class Collector:
         self.db.commit()
 
     def live(self):
-        """Read 42H and 44H of every pack. Returns {pack: values} for the BD.db rows."""
+        """Read 42H and 44H of every pack. Returns {pack: values} for the sinks."""
         dtm = mlb_db.utc_now()
         values_by_pack = {}
         for p in self.packs:
@@ -167,43 +195,12 @@ class Collector:
         if new:
             log.info(f"History of pack 0: {new} new record(s)")
 
-    # ---- BD.db for Grafana (same rows as bdata.py) ------------------------
-
-    def write_bdata(self, values_by_pack):
-        """Insert one BData row per pack and update NbCycles, exactly like bdata.py:
-        one UTC timestamp for the cycle, columns in the order of decoder42()."""
-        if not values_by_pack:
-            return
-        dtm = mlb_db.utc_now()
-        try:
-            conn = sqlite3.connect(self.args.bdata_db, timeout=30)
-            cur = conn.cursor()
-            for p in sorted(values_by_pack):
-                v = dict(values_by_pack[p])
-                v["dtm"] = dtm
-                row = tuple(v.values())
-                cur.execute(f"INSERT INTO BData VALUES ({', '.join(['?'] * len(row))})", row)
-                month, npack, cycles = dtm[0:7], v["NPack"], v["NbCycles"]
-                cur.execute("SELECT cycdeb, cycfin FROM NbCycles WHERE mois = ? AND NPack = ?", (month, npack))
-                if cur.fetchone() is None:
-                    cur.execute("INSERT INTO NbCycles (mois, NPack, cycdeb, cycfin) VALUES (?, ?, ?, ?)",
-                                (month, npack, cycles, cycles))
-                else:
-                    cur.execute("UPDATE NbCycles SET cycfin = ? WHERE mois = ? AND NPack = ?", (cycles, month, npack))
-            conn.commit()
-            conn.close()
-            log.debug(f"BD.db: {len(values_by_pack)} BData rows at {dtm}")
-            mlb_db.set_status(self.db, last_bdata=dtm)
-        except sqlite3.Error as e:
-            log.error(f"BD.db write failed ({self.args.bdata_db}): {e}")
-            mlb_db.set_status(self.db, last_bdata_error=f"{dtm} {e}")
-        self.db.commit()
-
     # ---- main loop ----------------------------------------------------------
 
     def run(self):
         a = self.args
-        log.info(f"Collector started on {a.device}, db={a.db}, bdata_db={a.bdata_db or 'off'}, interval={a.interval}s")
+        sinks = ", ".join(k.name for k in self.sinks) or "none"
+        log.info(f"Collector started on {a.device}, db={a.db}, sinks={sinks}, interval={a.interval}s")
         mlb_db.set_status(self.db, started=mlb_db.utc_now(), device=a.device, interval=a.interval)
         self.db.commit()
         last_purge = 0
@@ -214,9 +211,10 @@ class Collector:
                     self.scan()
                     self.next_scan = t0 + 3600
                 values = self.live() if self.packs else {}
-                if self.next_bdata is not None and time.time() >= self.next_bdata:
-                    self.write_bdata(values)
-                    self.next_bdata = self.aligned(time.time(), a.bdata_interval)
+                for k in self.sinks:
+                    if time.time() >= self.next_sink[id(k)]:
+                        self.write_sink(k, values)
+                        self.next_sink[id(k)] = self.aligned(time.time(), k.period)
                 if self.packs and time.time() >= self.next_params:
                     self.params()
                     self.next_params = time.time() + a.param_interval
@@ -233,47 +231,67 @@ class Collector:
                 log.exception("Cycle failed")
             if a.once:
                 break
-            # Sleep until the next cycle, but wake up for the BD.db slot
-            wake = t0 + a.interval
-            if self.next_bdata is not None:
-                wake = min(wake, self.next_bdata)
+            # Sleep until the next cycle, but wake up for the slot of a sink
+            wake = min([t0 + a.interval] + list(self.next_sink.values()))
             while self.running and time.time() < wake:
                 time.sleep(min(1, wake - time.time()))
         log.info("Collector stopped")
+
+    def write_sink(self, sink, values_by_pack):
+        try:
+            sink.write(self, values_by_pack)
+        except Exception:
+            log.exception(f"Sink {sink.name} failed")
 
     def stop(self, *_):
         self.running = False
 
 
-def main():
-    p = argparse.ArgumentParser(description="MapleLeaf BMS collector")
-    p.add_argument("--device", help="serial device (default: adapter named USB2.0-Serial)")
+def add_arguments(p):
+    """Command-line options of the collector core (also used by server/mlb-collector.py)."""
+    p.add_argument("--device", help=f"serial device (default: adapter named {USB_ADAPTER_NAME})")
     p.add_argument("--baudrate", type=int, default=9600)
     p.add_argument("--db", default="mlb.db", help="application database (default mlb.db)")
-    p.add_argument("--bdata-db", default="BD.db", help="bdata.py database for Grafana, or '' to disable")
     p.add_argument("--interval", type=int, default=30, help="live reading period, s (default 30)")
-    p.add_argument("--bdata-interval", type=int, default=300, help="BD.db period, s (default 300)")
     p.add_argument("--param-interval", type=int, default=6 * 3600, help="parameters period, s (default 6 h)")
     p.add_argument("--history-interval", type=int, default=3600, help="history period, s (default 1 h)")
     p.add_argument("--last", type=int, default=MapleLeafBeaver.NBPACK, help="highest pack address to scan")
     p.add_argument("--log-level", default="INFO")
-    p.add_argument("--once", action="store_true", help="one cycle (BD.db written at once), then stop")
-    a = p.parse_args()
+    p.add_argument("--once", action="store_true", help="one cycle (sinks written at once), then stop")
 
-    logging.basicConfig(level=a.log_level.upper(),
+
+def config_from_args(a):
+    """Config from parsed options; finds the USB-RS485 adapter when --device is not given."""
+    device = a.device or get_usb_device(USB_ADAPTER_NAME)
+    if not device:
+        log.error("USB-RS485 adapter not found; use --device")
+        raise SystemExit(1)
+    return Config(device=device, db=a.db, baudrate=a.baudrate, interval=a.interval,
+                  param_interval=a.param_interval, history_interval=a.history_interval,
+                  last=a.last, once=a.once)
+
+
+def setup_logging(level):
+    logging.basicConfig(level=level.upper(),
                         format="%(asctime)s %(levelname)-7s %(module)s:%(lineno)d %(message)s")
-    if not a.device:
-        a.device = get_usb_device("USB2.0-Serial")
-        if not a.device:
-            log.error("USB-RS485 adapter not found; use --device")
-            raise SystemExit(1)
 
-    c = Collector(a)
-    if a.once and c.next_bdata is not None:
-        c.next_bdata = 0  # write BD.db during the single cycle
+
+def run(config, sinks=()):
+    """Run the collector until SIGTERM or SIGINT (or one cycle with config.once)."""
+    c = Collector(config, sinks)
+    if config.once:
+        c.next_sink = {k: 0 for k in c.next_sink}  # write the sinks during the single cycle
     signal.signal(signal.SIGTERM, c.stop)
     signal.signal(signal.SIGINT, c.stop)
     c.run()
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description="MapleLeaf BMS collector")
+    add_arguments(p)
+    a = p.parse_args(argv)
+    setup_logging(a.log_level)
+    run(config_from_args(a))
 
 
 if __name__ == "__main__":

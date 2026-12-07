@@ -4,4 +4,8 @@ __pycache__/
 *.db-wal
 *.db-shm
 *.db-journal
-packs.json
+packs.json.venv/
+*.egg-info/
+build/
+dist/
+*.log
