@@ -1,0 +1,76 @@
+# Builds mlb bureau for Windows: dist/mlb-setup.exe (PyInstaller + Inno Setup).
+# - on every pull request touching the program: build and self-test, installer kept 14 days as an artifact
+# - on a version tag (v*): the same, and mlb-setup.exe is attached to the GitHub release of the tag
+# - by hand: Actions > "mlb bureau Windows" > Run workflow
+name: mlb bureau Windows
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - "mlb/**"
+      - "desktop/**"
+      - "pyproject.toml"
+      - ".github/workflows/desktop-windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write   # attach mlb-setup.exe to the release of a tag
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install mlb, pywebview and PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          pip install ".[desktop]" pyinstaller
+
+      - name: Version
+        id: version
+        shell: bash
+        run: |
+          v=$(python -c "import mlb; print(mlb.__version__)")
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "mlb $v"
+
+      - name: Self-test from the sources
+        run: python desktop/mlb_desktop.py --self-test --data-dir "$env:RUNNER_TEMP\mlb-src"
+
+      - name: Build the program (PyInstaller)
+        run: pyinstaller desktop/pyinstaller.spec --noconfirm --distpath dist --workpath build
+
+      - name: Self-test of the built program
+        shell: pwsh
+        run: |
+          $d = "$env:RUNNER_TEMP\mlb-exe"
+          $p = Start-Process -FilePath dist\mlb\mlb.exe -ArgumentList "--self-test","--data-dir",$d -Wait -PassThru
+          Get-Content "$d\mlb.log"
+          if ($p.ExitCode -ne 0) { throw "self-test failed ($($p.ExitCode))" }
+
+      - name: Build the installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; }
+          & $iscc "/DAppVersion=${{ steps.version.outputs.version }}" desktop\windows\installer.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mlb-setup-${{ steps.version.outputs.version }}
+          path: dist/mlb-setup.exe
+          retention-days: 14
+
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/mlb-setup.exe

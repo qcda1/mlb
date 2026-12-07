@@ -17,7 +17,7 @@ cd /usr/local/bin/mlb
 git status                                  # seuls des fichiers non suivis (addr_scan.py, *.log) : OK
 systemctl cat mlb-collector | grep ExecStart   # noter le chemin de --bdata-db (/usr/local/bin/monbat/BD.db)
 sudo apt install python3-venv python3-serial python3-bottle   # déjà là pour la plupart
-mkdir -p ~/mlb-avant && cp /etc/systemd/system/mlb-*.service ~/mlb-avant/
+mkdir -p ~/mlb-avant && sudo cp /etc/systemd/system/mlb-*.service ~/mlb-avant/
 ```
 
 ## 2. Arrêter et sauvegarder

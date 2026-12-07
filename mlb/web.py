@@ -25,6 +25,7 @@ from bottle import abort, redirect, request, response, route, static_file, templ
 HERE = os.path.dirname(os.path.abspath(__file__))
 bottle.TEMPLATE_PATH.insert(0, os.path.join(HERE, "views"))
 DB = "mlb.db"
+DESKTOP = False  # True in mlb bureau: Settings page in the menu, no systemctl hint
 NOMINAL_V = 51.2
 
 # Order of the 7 temperatures in the 42H frame, checked against the vendor tool screen
@@ -190,7 +191,7 @@ def render(name, conn, **kw):
     q["lang"] = other
     lang_url = request.path + "?" + "&".join(f"{k}={v}" for k, v in q.items())
     return template(name, lang=lang, other_lang=other, lang_url=lang_url, t=mlb_i18n.make_t(lang), tr=mlb_i18n.make_tr(lang),
-                    alerts=active_alerts(kw["packs"]), local=local, path=request.path,
+                    alerts=active_alerts(kw["packs"]), local=local, path=request.path, desktop=DESKTOP,
                     printed=time.strftime("%Y-%m-%d %H:%M"), **common, **kw)
 
 
