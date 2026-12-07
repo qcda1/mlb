@@ -43,6 +43,15 @@ FR = {
     "Pack labels: put a packs.json file in this folder.": "Étiquettes des packs : placez un fichier packs.json dans ce dossier.",
     "About": "À propos", "Version": "Version",
     "mlb only reads the batteries: it never writes to the BMS.": "mlb ne fait que lire les batteries : il n'écrit jamais dans les BMS.",
+    "This account cannot open the serial port {p}.": "Ce compte ne peut pas ouvrir le port série {p}.",
+    "The account is already in the {g} group: log out and log in again (or restart the computer).":
+        "Le compte est déjà dans le groupe {g} : fermez la session et rouvrez-la (ou redémarrez l'ordinateur).",
+    "On Linux the account must be in the {g} group. Give access with the button below (the system asks for your password), then log out and log in again.":
+        "Sous Linux, le compte doit faire partie du groupe {g}. Donnez l'accès avec le bouton ci-dessous (le système demande votre mot de passe), puis fermez la session et rouvrez-la.",
+    "Or in a terminal:": "Ou dans un terminal :", "Give access to the serial port": "Donner l'accès au port série",
+    "Access given.": "Accès donné.", "Access not given:": "Accès non donné :",
+    "Log out and log in again (or restart the computer) for it to take effect.":
+        "Fermez la session et rouvrez-la (ou redémarrez l'ordinateur) pour qu'il prenne effet.",
     "Quit mlb": "Quitter mlb", "mlb is stopped. You can close this page.": "mlb est arrêté. Vous pouvez fermer cette page.",
     "Last reading": "Dernière lecture", "Check the collector:": "Vérifiez le collecteur :",
     "Printed": "Imprimé le", "Pack": "Pack", "packs": "packs",

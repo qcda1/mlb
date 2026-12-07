@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=MapleLeaf BMS
+Comment=Battery bank monitoring (Maple Leaf Beaver, Topband BMS)
+Comment[fr]=Surveillance de la banque de batteries (Maple Leaf Beaver, BMS Topband)
+Exec=mlb
+Icon=mlb
+Terminal=false
+Categories=Utility;Monitor;
