@@ -52,7 +52,10 @@ FR = {
     "Access given.": "Accès donné.", "Access not given:": "Accès non donné :",
     "Log out and log in again (or restart the computer) for it to take effect.":
         "Fermez la session et rouvrez-la (ou redémarrez l'ordinateur) pour qu'il prenne effet.",
-    "Quit mlb": "Quitter mlb", "mlb is stopped. You can close this page.": "mlb est arrêté. Vous pouvez fermer cette page.",
+    "Quit mlb": "Quitter mlb", "Quit": "Quitter", "Stop mlb (reading stops too)": "Arrêter mlb (la lecture s'arrête aussi)",
+    "mlb stops by itself {m} minutes after the last page is closed, or with Quit.":
+        "mlb s'arrête de lui-même {m} minutes après la fermeture de la dernière page, ou avec Quitter.",
+    "Log": "Journal", "Show the log": "Voir le journal", "mlb is stopped. You can close this page.": "mlb est arrêté. Vous pouvez fermer cette page.",
     "Last reading": "Dernière lecture", "Check the collector:": "Vérifiez le collecteur :",
     "Printed": "Imprimé le", "Pack": "Pack", "packs": "packs",
     "Active alarms": "Alarmes actives", "not answering": "ne répond pas",

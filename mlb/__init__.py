@@ -10,4 +10,4 @@ The core knows nothing of systemd, Grafana or a particular installation: paths, 
 and options are given by the caller.
 """
 
-__version__ = "0.4.0"
+__version__ = "0.4.1"

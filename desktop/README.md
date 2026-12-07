@@ -11,8 +11,10 @@ Mêmes pages que mlb serveur (vue d'ensemble, détail d'un pack, paramètres, hi
 - **Pages web** (`mlb.web`) servies seulement sur `127.0.0.1` (invisibles des autres ordinateurs), port 8581 s'il est
   libre, sinon un port libre quelconque.
 - **Fenêtre** native sous Windows (pywebview, moteur Edge WebView2). Sous Linux, et sous Windows si la fenêtre ne peut pas
-  s'ouvrir, le navigateur par défaut affiche les pages; on quitte alors par Réglages > **Quitter mlb**. Fermer l'onglet
-  laisse mlb lire en arrière-plan; relancer MapleLeaf BMS rouvre la page.
+  s'ouvrir, le navigateur par défaut affiche les pages. Le bouton **Quitter**, en haut de chaque page, arrête mlb; sinon
+  mlb s'arrête de lui-même 3 minutes après la fermeture de la dernière page (comme la fermeture de la fenêtre sous
+  Windows). Tant qu'une page est ouverte, même dans un onglet en arrière-plan, la lecture continue. Relancer
+  MapleLeaf BMS rouvre la page.
 - **Port série trouvé automatiquement** : chaque port (adaptateurs FTDI d'abord, puis CH340, puis les autres; les ports
   Bluetooth sont ignorés) reçoit une lecture 42H à l'adresse 0. Si rien ne répond, nouvel essai toutes les 30 s. Si la
   banque ne répond plus pendant 5 min (adaptateur changé de prise USB), nouvelle recherche. On peut aussi choisir le port
@@ -35,7 +37,7 @@ Tout est dans le dossier de l'utilisateur, gardé à la désinstallation :
 | `mlb.db` | base SQLite, même format que mlb serveur |
 | `settings.json` | réglages : port (`auto` ou `COM3`...), rétention, période de lecture |
 | `packs.json` | facultatif : étiquettes et numéros de série des packs esclaves, comme sur rasp02 |
-| `mlb.log` | journal (1 Mo, 3 copies) |
+| `mlb.log` | journal (1 Mo, 3 copies) : chemin et dernières lignes dans Réglages > À propos > **Voir le journal** |
 
 Rétention des lectures : **90 jours** par défaut, modifiable dans Réglages (environ 9 Mo par pack et par mois à une
 lecture toutes les 30 s). Les événements, paramètres et l'historique du BMS sont gardés sans limite (ils sont petits).
@@ -62,14 +64,25 @@ Ubuntu 22.04, Debian 12, Mint 21 ou plus récent.
 1. **Adaptateur USB-RS485** : FTDI recommandé (pilote dans Linux). Avec un CH340 sous Ubuntu, le service `brltty`
    (afficheurs braille) s'empare parfois du port, qui disparaît aussitôt branché : `sudo apt remove brltty` si vous
    n'avez pas d'afficheur braille.
-2. Télécharger `mlb-x86_64.AppImage` (page *Releases* du dépôt, ou artefact de l'Action *mlb bureau Linux*), le rendre
-   exécutable (clic droit > Propriétés > Autoriser l'exécution, ou `chmod +x mlb-x86_64.AppImage`) et l'ouvrir.
-   Un bon endroit : `~/Applications/`. Au premier lancement, **MapleLeaf BMS** s'ajoute au menu des applications
-   (`~/.local/share/applications/mlb.desktop`); déplacer le fichier puis le relancer met le menu à jour.
-3. **Accès au port série** : sous Linux, le compte doit faire partie du groupe `dialout` (`uucp` sous Arch). Si ce
+2. Télécharger `mlb-x86_64.AppImage` (page *Releases* du dépôt, ou artefact de l'Action *mlb bureau Linux*).
+3. **Avant le premier lancement**, placer le fichier à son endroit définitif, par exemple `~/Applications/`
+   (`mkdir -p ~/Applications && mv ~/Téléchargements/mlb-x86_64.AppImage ~/Applications/`), puis le rendre exécutable
+   (clic droit > Propriétés > Autoriser l'exécution, ou `chmod +x ~/Applications/mlb-x86_64.AppImage`).
+4. L'ouvrir d'un double-clic. Au premier lancement, **MapleLeaf BMS** s'ajoute au menu des applications
+   (`~/.local/share/applications/mlb.desktop`) avec le chemin du fichier. Si le fichier est déplacé plus tard, l'icône du
+   menu ne le trouve plus : l'ouvrir une fois d'un double-clic à son nouvel endroit met le menu à jour.
+5. **Accès au port série** : sous Linux, le compte doit faire partie du groupe `dialout` (`uucp` sous Arch). Si ce
    n'est pas le cas, la page Réglages le dit et offre le bouton **Donner l'accès au port série** : le système demande
    le mot de passe (pkexec), puis il faut fermer la session et la rouvrir. À la main :
    `sudo usermod -aG dialout $USER`, puis fermer et rouvrir la session.
+
+Lancé depuis un terminal (`./mlb-x86_64.AppImage`), mlb occupe ce terminal et y écrit son journal jusqu'à ce qu'il
+s'arrête; lancé depuis le menu ou d'un double-clic, il n'a pas de terminal. Le journal est toujours dans
+`~/.local/share/mlb/mlb.log`.
+
+Sans adaptateur, mlb cherche la banque toutes les 30 s sur tous les ports série (`ttyUSB0`, `ttyUSB2`, `ttyACM0`,
+`ttyS0`... : le nom n'a pas d'importance) et la trouve dès qu'elle est branchée. Débrancher l'adaptateur ne l'arrête pas :
+il reprend la recherche après 5 min sans réponse.
 
 Désinstallation : effacer le fichier AppImage, `~/.local/share/applications/mlb.desktop`,
 `~/.local/share/icons/hicolor/256x256/apps/mlb.png` et, pour les données, `~/.local/share/mlb`.
