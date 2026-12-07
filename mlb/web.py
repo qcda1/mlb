@@ -1,10 +1,10 @@
-#!/usr/bin/env python3
 """MapleLeaf BMS web server: shows the battery bank from mlb.db (read-only).
 
-It never talks to the batteries: mlb_collector.py fills mlb.db, this server only reads it.
+It never talks to the batteries: the collector (mlb.collector) fills mlb.db, this server only reads it.
 Pages: / (bank overview), /pack/<n>, /parameters, /history; JSON under /api/; CSV under /export/.
 
-Usage: python3 mlb_web.py [--db mlb.db] [--host 0.0.0.0] [--port 8080]
+Usage: python3 -m mlb.web [--db mlb.db] [--host 0.0.0.0] [--port 8080]
+(mlb serveur runs it through server/mlb-web.py)
 """
 
 import argparse
@@ -19,7 +19,7 @@ import time
 
 import bottle
 from MapleLeafBeaver import MapleLeafBeaver
-import mlb_i18n
+from . import i18n as mlb_i18n
 from bottle import abort, redirect, request, response, route, static_file, template
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -367,15 +367,20 @@ def export_events():
     return csv_response("events.csv", ["utc", "pack", "kind", "text", "active"], [tuple(r) for r in rows])
 
 
-def main():
+def serve(db_path, host="0.0.0.0", port=8080):
+    """Serve the pages from db_path (read-only) until stopped."""
     global DB
+    DB = db_path
+    bottle.run(host=host, port=port, quiet=True)
+
+
+def main(argv=None):
     ap = argparse.ArgumentParser(description="MapleLeaf BMS web server")
     ap.add_argument("--db", default="mlb.db")
     ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--port", type=int, default=8080)
-    a = ap.parse_args()
-    DB = a.db
-    bottle.run(host=a.host, port=a.port, quiet=True)
+    a = ap.parse_args(argv)
+    serve(a.db, a.host, a.port)
 
 
 if __name__ == "__main__":
