@@ -73,6 +73,21 @@ daisy chain (master = 0); DIP switch 1 must stay OFF (9600 baud).
 
 More details in French: [README.fr.md](README.fr.md).
 
+## Periodic maintenance (2-3 times a year)
+
+In a Link daisy chain only the master answers the Topband commands. To read the settings, identification and history
+of the slave packs, connect to them one at a time, alone. Their live values and alarms are read continuously anyway.
+
+1. `sudo systemctl stop mlb-collector`
+2. For each pack, RS485 cable on its Link IN, other Link cables unplugged (the pack is then address 0):
+   `MapleLeafBeaver.py --last 0` and `MapleLeafBeaver.py --last 0 --history 200 --history-pack 0`, output saved to a dated file.
+   Check that `PackSerialNumber` is the expected one.
+3. Compare the settings with the previous run and review the history for alarms or protections.
+4. The history is stamped by the BMS clock: if it drifts, set it with BMS_TOOL ("RTC = system time") on the isolated pack.
+5. Restore the chain, then `sudo systemctl start mlb-collector`.
+
+Do not change DIP switches 2-5: they are not addresses (switch 5 triggers a factory/test mode).
+
 ## License
 
 MIT, see [LICENSE](LICENSE).

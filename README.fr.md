@@ -197,3 +197,23 @@ sudo systemctl stop mlb-collector
 # remettre la chaîne comme avant
 sudo systemctl start mlb-collector
 ```
+
+## Entretien périodique (2 ou 3 fois par année)
+
+Dans la chaîne Link, seul le maître répond aux commandes Topband. Pour lire les réglages, l'identification et
+l'historique des packs esclaves, on les branche un à un, seuls. Les mesures et alarmes de chaque pack, elles, restent
+lues en continu par le collecteur.
+
+1. Arrêter le collecteur : `sudo systemctl stop mlb-collector`.
+2. Pour chaque pack, câble RS485 de rasp02 sur son Link IN, les autres câbles Link débranchés (le pack seul est à l'adresse 0) :
+   ```
+   /usr/bin/python3 MapleLeafBeaver.py --last 0 > pack-<numéro>-AAAA-MM-JJ.txt 2>&1
+   /usr/bin/python3 MapleLeafBeaver.py --last 0 --history 200 --history-pack 0 > historique-<numéro>-AAAA-MM-JJ.txt 2>&1
+   ```
+   Vérifier dans le fichier que `PackSerialNumber` est bien celui du pack visé.
+3. Comparer les réglages d'une fois à l'autre (ils ne devraient pas changer) et noter les alarmes ou protections de l'historique.
+4. Horloge : l'historique est horodaté par l'horloge du BMS. Si elle dérive (le RUiXU avait une heure d'avance le
+   2026-12-07), la remettre à l'heure avec BMS_TOOL, bouton « RTC = system time », sur le pack isolé.
+5. Remettre la chaîne comme avant, puis `sudo systemctl start mlb-collector`.
+
+À ne pas toucher : les micro-interrupteurs 2 à 5 (ce ne sont pas des adresses; le 5 déclenche un mode usine ou de test).
