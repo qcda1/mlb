@@ -82,10 +82,12 @@
 <dl class="kv">
 <dt>{{t('Version')}}</dt><dd class="num">mlb {{version}}</dd>
 <dt>{{t('Data folder')}}</dt><dd class="num" style="word-break:break-all">{{folder}}</dd>
+<dt>{{t('Log')}}</dt><dd><span class="num" style="word-break:break-all">{{log_path}}</span> · <a href="/settings/log" target="_blank">{{t('Show the log')}}</a></dd>
 </dl>
 <p class="small">{{t('Pack labels: put a packs.json file in this folder.')}}</p>
 <p class="small">{{t('mlb only reads the batteries: it never writes to the BMS.')}}</p>
 % if browser_mode:
+<p class="small">{{t('mlb stops by itself {m} minutes after the last page is closed, or with Quit.', m=idle_min)}}</p>
 <form method="post" action="/quit" style="margin-top:14px"><button type="submit" class="btn">{{t('Quit mlb')}}</button></form>
 % end
 </section>

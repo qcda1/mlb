@@ -20,6 +20,7 @@ import json
 import logging
 import logging.handlers
 import os
+import signal
 import socketserver
 import sys
 import threading
@@ -51,6 +52,8 @@ PREFERRED_PORT = 8581        # tried first so the page address (and language coo
 DEFAULTS = {"device": "auto", "retention_days": 90, "interval": 30}
 RETRY_S = 30                 # new search for the battery bank when none was found
 LOST_S = 300                 # automatic mode: search again after this long without any answer
+IDLE_S = 180                 # browser mode: stop after this long without any open page (background tabs ping once a minute)
+NO_PAGE_S = 300              # browser mode: stop if no page was ever opened (the browser did not start)
 FTDI_VID, CH340_VID = 0x0403, 0x1A86
 
 bottle.TEMPLATE_PATH.insert(0, os.path.join(HERE, "views"))
@@ -155,6 +158,14 @@ def list_serial_ports():
     return [(p.device, p.description or p.device) for p in ports]
 
 
+def port_present(device):
+    """False once the serial port has disappeared (USB adapter unplugged)."""
+    try:
+        return any(p.device == device for p in list_ports.comports())
+    except Exception:
+        return True
+
+
 def answers(device, baudrate=9600):
     """True if pack 0 answers a 42H reading on this port."""
     try:
@@ -172,13 +183,18 @@ def detect(ports=None, baudrate=9600):
     proto_log.setLevel(logging.CRITICAL)  # a wrong or busy port is expected here: no error in the log
     try:
         for device in ports:
-            log.info(f"Trying {device}")
+            log.debug(f"Trying {device}")
             if answers(device, baudrate):
                 log.info(f"Battery bank found on {device}")
+                detect.last_msg = None
                 return device, ports
     finally:
         proto_log.setLevel(level)
-    log.info(f"No battery bank found on {ports or 'no serial port'}")
+    # Logged once per change of the port list, not every 30 s (the log would grow all day without the adapter)
+    msg = f"No battery bank found on {ports or 'no serial port'}; trying again every {RETRY_S} s"
+    if msg != getattr(detect, "last_msg", None):
+        log.info(msg)
+        detect.last_msg = msg
     return None, ports
 
 
@@ -298,6 +314,9 @@ class DesktopCollector(mlb_collector.Collector):
     def check(self, ok):
         if ok:
             self.last_ok = time.time()
+        elif self.auto and not port_present(self.args.device):
+            log.warning(f"{self.args.device} is gone (adapter unplugged): searching again")
+            self.running = False
         elif self.auto and time.time() - self.last_ok > LOST_S:
             log.warning(f"No answer on {self.args.device} for {LOST_S} s: searching again")
             self.running = False
@@ -388,7 +407,7 @@ class QuietHandler(WSGIRequestHandler):
 def start_web(db_path):
     """Serve the pages on 127.0.0.1, PREFERRED_PORT if free, else any free port. Returns (server, url)."""
     web.DB = db_path
-    web.DESKTOP = True
+    web.DESKTOP = "window"
     app = bottle.default_app()
     for port in (PREFERRED_PORT, 0):
         try:
@@ -410,6 +429,7 @@ class App:
     window = None
     browser_mode = False
     quit = threading.Event()
+    last_seen = None  # browser mode: time of the last request from a page
     access = None  # result of the last "give access" button: (ok, message)
 
 
@@ -428,7 +448,8 @@ def settings_page():
         return web.render("settings", conn, active="settings", st=st, state=App.runner.state,
                           settings=App.settings.values, ports=list_serial_ports(), folder=App.folder,
                           version=mlb.__version__, browser_mode=App.browser_mode,
-                          saved=request.query.get("saved"), retry_s=RETRY_S, access=App.access,
+                          saved=request.query.get("saved"), retry_s=RETRY_S, idle_min=IDLE_S // 60,
+                          log_path=os.path.join(App.folder, "mlb.log"), access=App.access,
                           relogin=any(in_group_not_active(g) for _, g in App.runner.state.get("blocked") or []))
 
 
@@ -471,6 +492,29 @@ def quit_app():
     App.quit.set()
     text = web.mlb_i18n.make_t(web.page_lang())("mlb is stopped. You can close this page.")
     return f'<!doctype html><meta charset="utf-8"><title>{TITLE}</title><p style="font:16px sans-serif;margin:40px">{text}</p>'
+
+
+@bottle.hook("before_request")
+def page_seen():
+    App.last_seen = time.time()
+
+
+@route("/_alive", method="POST")
+def alive():
+    """Sent every 20 s by the pages in browser mode (see base.tpl)."""
+    return "ok"
+
+
+@route("/settings/log")
+def show_log():
+    """Last lines of mlb.log, newest at the end."""
+    try:
+        with open(os.path.join(App.folder, "mlb.log"), encoding="utf-8", errors="replace") as f:
+            lines = f.readlines()[-400:]
+    except OSError as e:
+        lines = [str(e)]
+    bottle.response.content_type = "text/plain; charset=utf-8"
+    return "".join(lines)
 
 
 @route("/_raise", method="POST")
@@ -569,6 +613,21 @@ def self_test():
     return 0 if ok else 1
 
 
+def wait_in_browser_mode():
+    """Browser mode: run until Quit, or until no page has been open for IDLE_S (closing the browser stops mlb,
+    like closing the window does on Windows)."""
+    start = time.time()
+    while not App.quit.wait(5):
+        now = time.time()
+        if App.last_seen is None:
+            if now - start > NO_PAGE_S:
+                log.info(f"No page opened in {NO_PAGE_S} s: stopping")
+                return
+        elif now - App.last_seen > IDLE_S:
+            log.info(f"No page open for {IDLE_S} s: stopping")
+            return
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="mlb bureau: battery bank monitoring on this computer")
     ap.add_argument("--browser", action="store_true", help="use the default browser instead of a window")
@@ -599,12 +658,14 @@ def main(argv=None):
     server, url = start_web(db_path)
     lock.publish(url)
     App.runner.start()
+    if hasattr(signal, "SIGTERM"):
+        signal.signal(signal.SIGTERM, lambda *_: App.quit.set())  # kill, logout: stop cleanly
     try:
         if a.browser or not open_window(url, folder):
             App.browser_mode = True
+            web.DESKTOP = "browser"  # Quit button and "page open" signal in the pages
             open_browser(url)
-            while not App.quit.wait(1):
-                pass
+            wait_in_browser_mode()
     except KeyboardInterrupt:
         pass
     finally:

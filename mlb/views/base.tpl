@@ -30,6 +30,9 @@ MapleLeaf BMS
 <div class="conn">
 <span><span class="dot {{'stale' if st['stale'] else ''}}"></span>{{st.get('device', '?')}} · {{t('read')}} {{local(st.get('heartbeat'))[11:]}}</span>
 <a href="{{lang_url}}" lang="{{other_lang}}" aria-label="{{'Français' if other_lang == 'fr' else 'English'}}">{{other_lang.upper()}}</a>
+% if desktop == 'browser':
+<form method="post" action="/quit" class="noprint"><button type="submit" title="{{t('Stop mlb (reading stops too)')}}">{{t('Quit')}}</button></form>
+% end
 </div>
 </div>
 </header>
@@ -55,5 +58,9 @@ MapleLeaf BMS
 % end
 {{!base}}
 </main>
+% if desktop == 'browser':
+<script>/* mlb bureau in a browser: tells mlb a page is open; mlb stops a few minutes after the last one is closed */
+function mlbAlive(){fetch('/_alive',{method:'POST'}).catch(function(){})}mlbAlive();setInterval(mlbAlive,20000);</script>
+% end
 </body>
 </html>

@@ -25,7 +25,7 @@ from bottle import abort, redirect, request, response, route, static_file, templ
 HERE = os.path.dirname(os.path.abspath(__file__))
 bottle.TEMPLATE_PATH.insert(0, os.path.join(HERE, "views"))
 DB = "mlb.db"
-DESKTOP = False  # True in mlb bureau: Settings page in the menu, no systemctl hint
+DESKTOP = False  # mlb bureau: "window" or "browser" (Settings page in the menu, no systemctl hint; Quit button in a browser)
 NOMINAL_V = 51.2
 
 # Order of the 7 temperatures in the 42H frame, checked against the vendor tool screen

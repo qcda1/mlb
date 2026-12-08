@@ -26,6 +26,7 @@ nav a{color:var(--head-ink);padding:8px 14px;border-radius:6px;text-decoration:n
 nav a.on{color:#fff;background:var(--head-on);font-weight:500}
 .conn{margin-left:auto;display:flex;align-items:center;gap:12px;font-size:13px;color:var(--head-ink)}
 .conn a{color:#fff;border:1px solid #4E6475;border-radius:6px;padding:4px 8px;text-decoration:none;font-weight:500}
+.conn form{margin:0}.conn button{color:#fff;background:none;border:1px solid #4E6475;border-radius:6px;padding:4px 8px;font:500 13px "IBM Plex Sans",sans-serif;cursor:pointer}
 .dot{width:8px;height:8px;border-radius:50%;background:#4ADE80;display:inline-block;margin-right:6px}.dot.stale{background:#F87171}
 main{max-width:1240px;margin:0 auto;padding:24px 20px 40px;display:flex;flex-direction:column;gap:16px}
 h1{margin:0;font-size:26px;font-weight:600}h2{margin:0;font-size:17px;font-weight:600}
