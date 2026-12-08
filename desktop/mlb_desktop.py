@@ -429,6 +429,7 @@ class App:
     window = None
     browser_mode = False
     quit = threading.Event()
+    stop_reason = "window closed"  # written in the log at the end
     last_seen = None  # browser mode: time of the last request from a page
     access = None  # result of the last "give access" button: (ok, message)
 
@@ -489,6 +490,7 @@ def settings_access():
 @route("/quit", method="POST")
 def quit_app():
     same_origin()
+    App.stop_reason = "Quit button"
     App.quit.set()
     text = web.mlb_i18n.make_t(web.page_lang())("mlb is stopped. You can close this page.")
     return f'<!doctype html><meta charset="utf-8"><title>{TITLE}</title><p style="font:16px sans-serif;margin:40px">{text}</p>'
@@ -617,14 +619,15 @@ def wait_in_browser_mode():
     """Browser mode: run until Quit, or until no page has been open for IDLE_S (closing the browser stops mlb,
     like closing the window does on Windows)."""
     start = time.time()
+    App.stop_reason = "Quit button"
     while not App.quit.wait(5):
         now = time.time()
         if App.last_seen is None:
             if now - start > NO_PAGE_S:
-                log.info(f"No page opened in {NO_PAGE_S} s: stopping")
+                App.stop_reason = f"no page opened in {NO_PAGE_S} s"
                 return
         elif now - App.last_seen > IDLE_S:
-            log.info(f"No page open for {IDLE_S} s: stopping")
+            App.stop_reason = f"no page open for {IDLE_S} s"
             return
 
 
@@ -653,13 +656,16 @@ def main(argv=None):
     App.folder = folder
     App.settings = Settings(folder)
     App.runner = Runner(App.settings, db_path)
-    log.info(f"mlb bureau {mlb.__version__}, data in {folder}")
+    log.info(f"=== mlb bureau {mlb.__version__} started (data in {folder}, process {os.getpid()})")
     integrate_appimage()
     server, url = start_web(db_path)
     lock.publish(url)
     App.runner.start()
     if hasattr(signal, "SIGTERM"):
-        signal.signal(signal.SIGTERM, lambda *_: App.quit.set())  # kill, logout: stop cleanly
+        def on_sigterm(*_):  # kill, logout: stop cleanly
+            App.stop_reason = "SIGTERM (kill or logout)"
+            App.quit.set()
+        signal.signal(signal.SIGTERM, on_sigterm)
     try:
         if a.browser or not open_window(url, folder):
             App.browser_mode = True
@@ -667,13 +673,14 @@ def main(argv=None):
             open_browser(url)
             wait_in_browser_mode()
     except KeyboardInterrupt:
-        pass
+        App.stop_reason = "Ctrl+C"
     finally:
-        log.info("Stopping")
+        log.info(f"Stopping: {App.stop_reason}")
         App.runner.stop()
         server.shutdown()
         server.server_close()
         lock.release()
+        log.info(f"=== mlb bureau {mlb.__version__} stopped")
     return 0
 
 
