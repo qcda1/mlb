@@ -91,3 +91,26 @@ Le script `tools/tb337_probe.py` envoie toutes ces trames et décode les répons
 2. `EF 00 73 00 FF 8D 16` : données du parallèle. Si ça répond, c'est la piste la plus utile pour mlb.
 3. `EF 00 74 01 55 FF 36 16` : protocole onduleur actif (devrait être PYLONTECH, index 2).
 4. Les quatre lectures de registres du tableau 3.
+
+## 6. Résultat de l'essai sur la banque (2026-12-08, rasp02, pack 0 = maître)
+
+| Essai | Réponse | Lecture |
+|---|---|---|
+| 0xFB type de BMS | statut 0x81 | commande inconnue du firmware |
+| 0x73 données du parallèle | statut 0x81 | commande inconnue |
+| 0x74 protocole onduleur | statut 0x81 | commande inconnue |
+| registres 124, 157, 158 | 0xFFFF | registres non implantés |
+| registres 170, 171, 172 | 2431, 2481, 8 | valeurs plausibles (voir ci-dessous) |
+| registres 272 à 275 | statut 0x82 | adresse de registre hors plage |
+| registre 68 | 8 | sens de la table par défaut (délai ×2, donc 4 s), pas celui de CN20 |
+
+Les statuts ressemblent aux codes d'exception Modbus : 0x81 = fonction non prise en charge, 0x82 = adresse invalide.
+
+**Conclusion** : notre BMS (`RS_GA02V01_51100`) a l'ancien firmware. Il ne répond pas à 0xFB, donc BMS_TOOL 3.37
+le traiterait exactement comme la 3.36 (détection par 0xC2 puis 0x04). Les nouveautés de la 3.37 visent des BMS plus
+récents (HD35.01, CN20.01) et ne s'appliquent pas à nos packs. La limite « seul le maître répond » reste entière.
+
+Seule trouvaille possible : les registres 170 à 172 existent. 171 = 2481 mV et 172 = 8 min collent avec « tension et
+délai de veille à faible capacité ». Pour 170, l'échelle ×10 de la 3.37 donne 243,1 °C, ce qui est absurde ; en
+déci-kelvins, 2431 donne −30,0 °C, donc ce registre a probablement un autre sens sur ce firmware. À ne pas utiliser
+sans confirmation.
